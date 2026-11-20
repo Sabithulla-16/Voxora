@@ -782,9 +782,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1078,7 +1078,8 @@ const styles = StyleSheet.create({
   },
   dialogCancelBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
@@ -1090,7 +1091,8 @@ const styles = StyleSheet.create({
   },
   dialogConfirmBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
+    height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

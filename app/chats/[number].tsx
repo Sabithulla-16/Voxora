@@ -1979,6 +1979,11 @@ export default function IndividualChatScreen() {
             inverted
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
+            removeClippedSubviews={Platform.OS === 'android'}
+            initialNumToRender={15}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            updateCellsBatchingPeriod={40}
             contentContainerStyle={[
               styles.messagesListContent,
               { paddingHorizontal: spacing.lg },
@@ -2587,12 +2592,14 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   backBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 4,
   },
   profileTrigger: {
     flexDirection: 'row',
@@ -2642,8 +2649,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerIconBtn: {
-    width: 34,
-    height: 34,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 2,
@@ -3068,9 +3077,11 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   recSendBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3083,8 +3094,10 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   composerIconBtn: {
-    width: 40,
-    height: 40,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
@@ -3106,9 +3119,11 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 4 : 2,
   },
   composerActionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,

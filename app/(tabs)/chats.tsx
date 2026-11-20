@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Animated,
   ListRenderItemInfo,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -610,9 +611,12 @@ export default function ChatsDashboardScreen() {
               ListFooterComponent={renderFooter}
               contentContainerStyle={{ paddingBottom: 100 }}
               showsVerticalScrollIndicator={false}
-              removeClippedSubviews={false}
-              maxToRenderPerBatch={10}
+              removeClippedSubviews={Platform.OS === 'android'}
+              initialNumToRender={12}
+              maxToRenderPerBatch={8}
               windowSize={5}
+              updateCellsBatchingPeriod={30}
+              getItemLayout={(_data, index) => ({ length: 73, offset: 73 * index, index })}
             />
           )}
         </View>
@@ -686,8 +690,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   userAvatarBtn: {
-    width: 36,
-    height: 36,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -722,6 +728,10 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   clearSearchBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: 4,
   },
   listContainer: {

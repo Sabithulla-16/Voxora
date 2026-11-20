@@ -333,6 +333,10 @@ export default function ContactsListScreen() {
           <SectionList
             sections={sections}
             keyExtractor={(item) => item.id}
+            removeClippedSubviews={Platform.OS === 'android'}
+            initialNumToRender={15}
+            maxToRenderPerBatch={10}
+            windowSize={7}
             contentContainerStyle={[styles.listContent, { paddingHorizontal: spacing.lg, paddingBottom: 100 }]}
             showsVerticalScrollIndicator={false}
             renderSectionHeader={({ section: { title } }) => (
@@ -828,7 +832,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 40,
+    minHeight: 44,
+    height: 44,
     paddingHorizontal: 14,
     borderRadius: 12,
     gap: 4,
@@ -910,9 +915,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   quickActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1053,9 +1058,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeModalBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1126,7 +1131,8 @@ const styles = StyleSheet.create({
   },
   confirmCancelBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
@@ -1138,7 +1144,8 @@ const styles = StyleSheet.create({
   },
   confirmActionBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
+    height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
