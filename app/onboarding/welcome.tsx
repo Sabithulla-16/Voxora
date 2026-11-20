@@ -6,18 +6,21 @@ import {
   Animated,
   Easing,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Path, Circle, Ellipse, Line } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, AppText } from '../../src/components';
 import { useTheme } from '../../src/theme';
+import { serverHealth, useServerWakeState } from '../../src/services/api/serverHealth';
 
 const { width } = Dimensions.get('window');
 
 export default function WelcomeScreen() {
   const router = useRouter();
   const { colors, spacing, radii, isDark } = useTheme();
+  const wakeState = useServerWakeState();
 
   // Floating animations for the two participant nodes
   const floatAnim1 = useRef(new Animated.Value(0)).current;
@@ -28,6 +31,9 @@ export default function WelcomeScreen() {
   const barPulse2 = useRef(new Animated.Value(1.1)).current;
 
   useEffect(() => {
+    // Warm up backend server in background immediately on Welcome screen
+    serverHealth.warmup();
+
     // Float loop node 1
     const loop1 = Animated.loop(
       Animated.sequence([
@@ -285,6 +291,23 @@ export default function WelcomeScreen() {
 
         {/* Bottom Section: Primary CTA + Secondary Link */}
         <View style={[styles.bottomSection, { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }]}>
+          {wakeState.isWaking ? (
+            <View
+              style={[
+                styles.wakePill,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />
+              <AppText variant="caption" color="secondary" numberOfLines={1}>
+                {wakeState.message || 'Waking up secure server...'}
+              </AppText>
+            </View>
+          ) : null}
+
           {/* Primary Button */}
           <TouchableOpacity
             activeOpacity={0.85}
@@ -444,6 +467,15 @@ const styles = StyleSheet.create({
   bottomSection: {
     width: '100%',
     alignItems: 'center',
+  },
+  wakePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 12,
   },
   ctaButton: {
     width: '100%',

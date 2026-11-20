@@ -40,14 +40,31 @@ const envSchema = z.object({
   MESSAGE_EXPIRATION_DAYS: z.coerce.number().default(7),
   CLEANUP_INTERVAL_MS: z.coerce.number().default(3600000), // 1 hour
   ENABLE_FCM_PUSH: z.coerce.boolean().default(false),
+  FIREBASE_SERVICE_ACCOUNT: z.string().optional(),
+  CORS_ORIGIN: z.string().default('*'),
   WS_RATE_LIMIT_MAX: z.coerce.number().default(30),
   WS_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(10000), // 10 seconds
   WS_TYPING_RATE_LIMIT_MAX: z.coerce.number().default(15),
   WS_TYPING_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(5000), // 5 seconds
   WS_MAX_PRESENCE_SUBSCRIPTIONS: z.coerce.number().default(20),
   WS_AUTH_TIMEOUT_MS: z.coerce.number().default(5000), // 5 seconds
-  WS_HEARTBEAT_INTERVAL_MS: z.coerce.number().default(30000), // 30 seconds
+  WS_HEARTBEAT_INTERVAL_MS: z.coerce.number().default(25000), // 25 seconds (comfortably under Render's 55s proxy idle timeout)
 });
 
-export const config = envSchema.parse(process.env);
+function validateEnvironment(): z.infer<typeof envSchema> {
+  const parseResult = envSchema.safeParse(process.env);
+  if (!parseResult.success) {
+    // Fail fast with clear error message that NEVER prints secret values or input values
+    const errorLines = parseResult.error.issues.map(
+      (issue) => `  - ${issue.path.join('.')}: ${issue.message}`
+    );
+    console.error(
+      `[Config] FATAL: Environment variable validation failed at startup:\n${errorLines.join('\n')}\n(Ensure required environment variables are set in Render Dashboard or local .env)`
+    );
+    process.exit(1);
+  }
+  return parseResult.data;
+}
+
+export const config = validateEnvironment();
 export type Config = z.infer<typeof envSchema>;

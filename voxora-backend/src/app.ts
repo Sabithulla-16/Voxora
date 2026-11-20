@@ -11,7 +11,7 @@ import { FcmService } from './services/fcm.service.js';
 import { CleanupService } from './services/cleanup.service.js';
 import { ConnectionManager, connectionManager as defaultConnectionManager } from './ws/connection-manager.js';
 import { WebSocketHandler } from './ws/handler.js';
-import { healthRoutes } from './routes/health.js';
+import { healthRoutes, createHealthRoutes } from './routes/health.js';
 import { createNumberRoutes } from './routes/numbers.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createDeviceRoutes } from './routes/devices.js';
@@ -22,6 +22,7 @@ import { createMediaRoutes } from './routes/media.js';
 import { transcribeRoutes } from './routes/transcribe.js';
 import { createWebSocketRoutes } from './routes/ws.js';
 import { MediaCleanupService } from './services/mediaCleanup.service.js';
+import { config } from './config.js';
 
 export interface AppOptions {
   db?: IDatabase;
@@ -38,6 +39,21 @@ export interface AppOptions {
 export function buildApp(options: AppOptions = {}): FastifyInstance {
   const app = fastify({
     logger: false,
+    trustProxy: true, // Enable trustProxy so request.ip is real client IP behind Render proxy
+  });
+
+  // Request logging: method, path, status, and duration only (no tokens, payloads, or secrets)
+  app.addHook('onRequest', (request, _reply, done) => {
+    (request.raw as any).__startTime = Date.now();
+    done();
+  });
+
+  app.addHook('onResponse', (request, reply, done) => {
+    const startTime = (request.raw as any).__startTime;
+    const duration = startTime ? Date.now() - startTime : 0;
+    // Log only method, url (path), status code, and duration
+    console.log(`[HTTP] ${request.method} ${request.url} ${reply.statusCode} (${duration}ms)`);
+    done();
   });
 
   const db = options.db ?? createDatabase();
@@ -57,24 +73,28 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     connManager
   );
 
-  // Optional background cleanup job for expired queue items and reservations
+  // Background cleanup job for expired queue items and reservations
   if (options.startCleanupJob !== false) {
     const cleanup = new CleanupService(queueService, db);
     cleanup.start();
+    // Run initial cleanup non-blocking so startup finishes immediately
+    cleanup.runOnce().catch(() => {});
+
     const mediaCleanup = new MediaCleanupService(db);
     mediaCleanup.start();
+
     app.addHook('onClose', async () => {
       cleanup.stop();
       mediaCleanup.stop();
     });
   }
 
-  // Register CORS
+  // Register CORS (permissive for mobile clients)
   app.register(cors, {
-    origin: '*',
+    origin: config.CORS_ORIGIN || '*',
   });
 
-  // Register Rate Limiting (for HTTP endpoints)
+  // Register Rate Limiting (keys on real client IP due to trustProxy)
   if (options.enableRateLimit !== false) {
     app.register(rateLimit, {
       max: 100,
@@ -86,7 +106,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.register(fastifyWebsocket);
 
   // Register HTTP Endpoints
-  app.register(healthRoutes);
+  app.register(createHealthRoutes(db));
   app.register(createNumberRoutes(numberService, authService, db));
   app.register(createAuthRoutes(numberService, authService));
   app.register(createDeviceRoutes(db, authService));

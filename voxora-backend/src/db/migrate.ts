@@ -16,7 +16,7 @@ async function runMigration() {
   console.log('[Migration] Connecting to PostgreSQL database...');
   const pool = new pg.Pool({
     connectionString: config.DATABASE_URL,
-    ssl: config.DATABASE_URL.includes('supabase.co') ? { rejectUnauthorized: false } : undefined,
+    ssl: config.DATABASE_URL.includes('supabase') ? { rejectUnauthorized: false } : undefined,
   });
 
   try {

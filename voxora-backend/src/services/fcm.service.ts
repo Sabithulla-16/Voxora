@@ -56,7 +56,7 @@ export class FcmService implements IFcmService {
     // 2. Lookup recipient's stored FCM token
     const recipientRow = await this.db.getNumber(recipientNumber);
     if (!recipientRow || !recipientRow.fcm_token) {
-      console.log(`[FCM Service] No FCM token found for recipient: ${recipientNumber}`);
+      console.log(`[FCM Service] No FCM push token registered for offline recipient.`);
       this.lastPushTimes.delete(recipientNumber);
       return false;
     }

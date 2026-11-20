@@ -92,7 +92,7 @@ export class FCMSender implements IFCMSender {
         },
       };
 
-      console.log(`[FCM Sender] Dispatching wake push (kind: ${kind}) to token: ${token.slice(0, 14)}...`);
+      console.log(`[FCM Sender] Dispatching data-only wake push (kind: ${kind})`);
       await getMessaging(this.app).send(message);
       console.log(`[FCM Sender] Wake push dispatched successfully.`);
       return { success: true };

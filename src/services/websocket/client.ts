@@ -143,6 +143,13 @@ class WebSocketClient {
           }
         }
 
+        // If closed due to server restart (code 1012), schedule prompt reconnect
+        if (event.code === 1012) {
+          console.log('[WebSocketClient] Server restarting (1012). Reconnecting...');
+          this.scheduleReconnect(2500);
+          return;
+        }
+
         this.scheduleReconnect();
       };
     } catch {
@@ -182,11 +189,12 @@ class WebSocketClient {
     });
   }
 
-  private scheduleReconnect() {
+  private scheduleReconnect(customDelay?: number) {
     if (this.isPaused || this.reconnectTimer) return;
 
-    // Exponential backoff with jitter: min(1000 * 1.5^n, 30000) + random(0..500)ms
-    const baseDelay = Math.min(1000 * Math.pow(1.5, this.reconnectAttempts), 30000);
+    // Exponential backoff with jitter: min(1000 * 1.5^n, 60000) + random(0..500)ms
+    // Tolerates Render free tier cold-start wake-up times up to ~60s
+    const baseDelay = customDelay ?? Math.min(1000 * Math.pow(1.5, this.reconnectAttempts), 60000);
     const jitter = Math.floor(Math.random() * 500);
     const delay = baseDelay + jitter;
 

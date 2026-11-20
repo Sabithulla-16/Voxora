@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Screen, AppText, VoxoraLogo } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { SecureSession, AuthApi, DevicesApi } from '../../src/services';
+import { serverHealth } from '../../src/services/api/serverHealth';
 
 const { width } = Dimensions.get('window');
 
@@ -28,6 +29,9 @@ export default function SplashScreen() {
   const dotPulse = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
+    // Warm up the backend server immediately in background
+    serverHealth.warmup();
+
     // 1. Staggered reveal animations
     Animated.sequence([
       Animated.parallel([

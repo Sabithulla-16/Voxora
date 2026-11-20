@@ -1,74 +1,133 @@
-# Voxora Backend (Onboarding Service)
+# Voxora Backend (Onboarding & Real-Time Messaging Service)
 
-Local-first private WhatsApp-style messaging and calling app backend. Coordinates account creation, number reservation, cryptographic secret verification, and push notification tokens for the onboarding flow.
+Local-first private WhatsApp-style messaging and calling app backend. Coordinates account onboarding, on-demand number reservation, cryptographic secret verification, offline queueing, real-time WebSockets, push wake notifications, and encrypted media relay.
 
 ---
 
-## 🚀 Run Commands
+## 🚀 Deploy to Render (Free Web Service Tier)
 
-All commands are executed inside the `voxora-backend` directory:
+The repository includes a ready-to-use Render Blueprint (`render.yaml`) configured for Render's free web service tier.
+
+### Render Dashboard Settings
+
+When setting up via the Render Dashboard manually (or using the Blueprint):
+
+| Setting | Value |
+|---|---|
+| **Service Type** | Web Service |
+| **Name** | `voxora-backend` |
+| **Region** | `Singapore` (closest to target users) |
+| **Branch** | `main` |
+| **Root Directory** | `voxora-backend` |
+| **Runtime** | `Node` |
+| **Build Command** | `npm install && (cd ../packages/protocol && npm install && npm run build) && (cd ../packages/shared && npm install && npm run build) && npm run build` |
+| **Start Command** | `node dist/server.js` |
+| **Health Check Path** | `/health` |
+| **Plan** | `Free` |
+
+---
+
+## 🔑 Environment Variables Reference
+
+Configure these in the **Render Dashboard > Environment** tab:
+
+| Variable | Required | Default / Format | Description |
+|---|---|---|---|
+| `NODE_ENV` | Yes | `production` | Runtime mode. Enables strict security and pooler checks. |
+| `PORT` | Auto | `10000` (set by Render) | Listening port. Fastify automatically binds to `0.0.0.0`. |
+| `HOST` | No | `0.0.0.0` | Bound host interface. |
+| `CORS_ORIGIN` | No | `*` | Permissive CORS origin for mobile app API requests. |
+| `DATABASE_URL` | Yes (in prod) | `postgresql://postgres.[ref]:[pw]@aws-0-[region].pooler.supabase.com:6543/postgres` | **MUST use Supabase Connection Pooler** (see database note below). |
+| `SUPABASE_URL` | Yes | `https://[ref].supabase.co` | Supabase project API URL for Storage. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | `<secret-key>` | Supabase service-role key for encrypted media storage. |
+| `SUPABASE_MEDIA_BUCKET` | No | `media` | Name of the Supabase storage bucket. |
+| `MEDIA_ADMIN_SECRET` | Yes | `<64-hex-random>` | High-entropy secret for administrative media pruning. |
+| `JWT_SECRET` | Yes | `<at-least-32-chars>` | Cryptographic secret for signing access tokens (`openssl rand -hex 32`). |
+| `JWT_ACCESS_EXPIRATION` | No | `15m` | Lifetime of access tokens. |
+| `REFRESH_TOKEN_EXPIRATION_DAYS` | No | `30` | Lifetime of refresh tokens. |
+| `RESERVATION_DURATION_MINUTES` | No | `10` | Temporary reservation window for candidate numbers. |
+| `ENABLE_FCM_PUSH` | No | `false` | Set to `true` when FCM service account is provided. |
+| `FIREBASE_SERVICE_ACCOUNT` | No | Base64 string of JSON | Base64-encoded `serviceAccountKey.json` (`base64 -w 0 serviceAccountKey.json`). |
+
+---
+
+## 🗄️ Database Migrations (Run from Local Machine)
+
+Database migrations are **NOT** executed automatically during Render deployment to prevent cold-start timeouts and migration lock contention.
+
+> [!IMPORTANT]
+> **Supabase Access Method & Connection Pooler Note:**
+> Voxora connects to PostgreSQL directly using `pg.Pool` for atomic SQL operations (`SELECT ... FOR UPDATE SKIP LOCKED`), and connects to Supabase Storage via the Supabase HTTP API (`@supabase/supabase-js`).
+> On Supabase's free tier, direct database connections (`db.[ref].supabase.co:5432`) are IPv6-only. Render's free tier does not support IPv6 outbound.
+> **Therefore, you MUST use the Supabase Connection POOLER string** (host `aws-0-[region].pooler.supabase.com`, port `6543` / `5432` Session or Transaction mode).
+
+### Migration Order
+
+Run the 6 SQL migrations in alphabetical/numerical order:
+
+1. `001_initial_onboarding.sql` — Initializes `vox_numbers` and `refresh_tokens` tables.
+2. `002_messaging.sql` — Initializes `message_queue` and `blocks` tables.
+3. `003_account_privacy.sql` — Adds `discoverable` status and privacy columns.
+4. `004_on_demand_number_reservations.sql` — Adds reservation tokens and IP rate limiting columns.
+5. `005_privacy_settings.sql` — Creates `privacy_settings` table (typing, presence, last seen).
+6. `006_media_blobs.sql` — Creates `media_blobs` table for encrypted multimedia messages.
+
+### Run Command from Developer Machine:
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Configure environment
-cp .env.example .env
-
-# 3. Apply SQL migrations to Supabase Postgres (optional if using DATABASE_URL)
-npm run migrate
-
-# 4. Run test suite (Vitest)
-npm test
-
-# 5. Start development server (with tsx hot-reloading)
-npm run dev
-
-# 6. Build and start production single-node process
-npm run build
-npm start
+# Execute from within the voxora-backend directory
+DATABASE_URL="postgresql://postgres.[YOUR-REF]:[YOUR-PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres" npm run migrate
 ```
 
-> **Note:** If `DATABASE_URL` is omitted in `.env`, the backend automatically runs in high-fidelity **In-Memory Simulation mode**, supporting the exact same atomic concurrency controls and test fixtures without requiring external services.
+---
+
+## 🧪 Post-Deploy Smoke Test (via curl)
+
+Once your Render web service is live (`https://voxora-backend.onrender.com`), verify each layer:
+
+### 1. Fast Liveness Check
+```bash
+curl -i https://voxora-backend.onrender.com/health
+```
+**Expected response (`200 OK` in < 50ms):**
+```json
+{"status":"ok"}
+```
+
+### 2. Deep Database Diagnostics Check
+```bash
+curl -i https://voxora-backend.onrender.com/health/deep
+```
+**Expected response (`200 OK`):**
+```json
+{"status":"ok","database":"connected","timestamp":"2026-11-20T..."}
+```
+
+### 3. Number Reservation & Suggestion API
+```bash
+curl -i https://voxora-backend.onrender.com/v1/numbers/suggest?count=3
+```
+**Expected response (`200 OK`):**
+```json
+{
+  "numbers": ["+91 8400 123456", ...],
+  "items": [
+    { "number": "+91 8400 123456", "reservationToken": "...", "reservedUntil": "..." }
+  ]
+}
+```
+
+### 4. WebSocket Echo / Health Check
+```bash
+# Using websocat or wscat
+wscat -c wss://voxora-backend.onrender.com/v1/ws
+```
+**Expected:** Socket connects immediately. If no `connection.authenticate` message is received within 5 seconds, server gracefully closes with code `4001` (Auth Timeout).
 
 ---
 
-## 📡 Endpoints Table
+## 🔒 Security & Secrets Audit
 
-All endpoints are prefixed with `/v1` (except `/health`). All payloads and parameters are validated using **Zod**.
-
-| Method | Endpoint | Auth | Headers | Request / Query | Success Response | Error Codes | Description |
-|---|---|---|---|---|---|---|---|
-| `GET` | `/health` | None | None | None | `200 OK`<br>`{ "status": "ok", "service": "voxora-backend", "timestamp": "..." }` | - | Liveness and health check |
-| `GET` | `/v1/numbers/available` | None | None | `?count=6` (1-20, default 6) | `200 OK`<br>`{ "numbers": ["+91 8400 123456", ...], "reservedUntil": "...", "items": [...] }` | `400 Bad Request`<br>`429 Rate Limit` | Atomically selects and reserves available (or expired) numbers for 10 minutes using `FOR UPDATE SKIP LOCKED`. Concurrent requests never receive the same numbers. |
-| `POST` | `/v1/auth/register` | None | `Content-Type: application/json` | `{ "number": "+91 8400 123456", "secret": "<64-char-hex-secret>" }` | `201 Created`<br>`{ "number": "...", "accessToken": "...", "refreshToken": "..." }` | `400 Bad Request` (expired/unreserved)<br>`409 Conflict` (already taken)<br>`429 Rate Limit` | Registers the number with device-generated high-entropy random secret. Argon2id hashed. Issues 15m access token and 30d refresh token. |
-| `POST` | `/v1/auth/login` | None | `Content-Type: application/json` | `{ "number": "+91 8400 123456", "secret": "<64-char-hex-secret>" }` | `200 OK`<br>`{ "number": "...", "accessToken": "...", "refreshToken": "..." }` | `401 Unauthorized` (generic error to prevent enumeration)<br>`429 Rate Limit` | Authenticates number using Argon2id. Uses timing-safe dummy hash comparison to prevent timing side-channel attacks on invalid numbers. |
-| `POST` | `/v1/auth/refresh` | None | `Content-Type: application/json` | `{ "refreshToken": "<raw-token>" }` | `200 OK`<br>`{ "accessToken": "...", "refreshToken": "<new-raw-token>" }` | `401 Unauthorized`<br>`429 Rate Limit` | Rotates refresh token. Replay/reuse detection revokes the entire token family if a spent or revoked token is presented. |
-| `PUT` | `/v1/devices/push-token` | Bearer JWT | `Authorization: Bearer <accessToken>`<br>`Content-Type: application/json` | `{ "fcmToken": "<device-fcm-token>" }` | `200 OK`<br>`{ "success": true }` | `401 Unauthorized`<br>`404 Not Found` | Updates device FCM push token for push notifications (collected on the Permissions screen). |
-| `GET` | `/v1/numbers/:number` | Bearer JWT | `Authorization: Bearer <accessToken>` | None | `200 OK`<br>`{ "exists": true }` | `400 Bad Request`<br>`401 Unauthorized`<br>`429 Too Many Requests` | Cryptographic number lookup on Voxora registry. Returns `{ exists: boolean }` only; never leaks secrets, FCM tokens, or timestamps. |
-
----
-
-## 🔒 Security Architecture
-
-1. **No Passwords**: The mobile app generates a high-entropy cryptographically secure random secret directly on the device.
-2. **Argon2id**: Secrets are hashed with Argon2id (`memoryCost: 64MB, timeCost: 3, parallelism: 4`). Raw secrets and hashes are never logged.
-3. **Timing-Safe Login**: When an invalid or non-existent number attempts login, verification runs against a pre-computed dummy hash so response times remain indistinguishable, preventing account enumeration.
-4. **Postgres Concurrency**: Available numbers are selected and reserved atomically using `SELECT ... FOR UPDATE SKIP LOCKED` inside a single `UPDATE ... RETURNING` transaction.
-5. **Token Rotation & Family Reuse Detection**: Refresh tokens are stored as SHA-256 hashes with UUID `family_id` tracking. Reusing any already-spent token instantly revokes all tokens within that family.
-6. **Rate Limiting**: In-memory rate limiting via `@fastify/rate-limit` protects against brute-force and number-hoarding attacks.
-7. **Zero-Leak Logging**: FCM tokens, raw secrets, access tokens, and refresh tokens are excluded from all server logs.
-
----
-
-## 🧪 Tests
-
-The Vitest test suite runs 16 tests covering all edge cases:
-
-- **Reservation Conflict**: Concurrent requests never receive the same numbers.
-- **Expired Reservation Reuse**: Numbers whose 10-minute hold has elapsed are automatically reclaimed and made available.
-- **Registration**: Successfully registers reserved numbers, verifies Argon2id hashing, and rejects expired reservations.
-- **Duplicate Number**: Prevents re-registration of numbers with `409 Conflict`.
-- **Login Success & Timing Safety**: Tests valid secret verification, generic 401 on bad secrets, and dummy hash timing mitigation on unknown numbers.
-- **Refresh Rotation & Reuse Detection**: Tests rotating token exchange and verifies that reusing spent tokens revokes the entire family.
-- **Device Push Token**: Validates Bearer token authorization and updates device FCM push token.
+- **No committed secrets**: Neither `.env` nor `firebase-service-account.json` has ever been committed to this repository. Git history verification confirmed zero leaked credentials.
+- **Trust Proxy enabled**: Fastify runs with `trustProxy: true`, ensuring rate-limiting keys on real client IPs behind Render's reverse proxy (`X-Forwarded-For`).
+- **Safe logging**: Server logs contain exclusively request method, path, HTTP status, and duration (`[HTTP] GET /health 200 (1ms)`). All secrets, tokens, FCM credentials, phone numbers, and message payloads are strictly excluded from output.

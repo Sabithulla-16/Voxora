@@ -1,36 +1,60 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
 import { createDatabase } from './db/index.js';
+import { connectionManager } from './ws/connection-manager.js';
 
 async function main() {
   const db = createDatabase();
-  const app = buildApp({ db });
+  const app = buildApp({ db, connectionManager });
+
+  const port = Number(process.env.PORT) || config.PORT;
+  const host = config.HOST;
 
   try {
     const address = await app.listen({
-      port: config.PORT,
-      host: config.HOST,
+      port,
+      host,
     });
-    console.log(`[Voxora Backend] Server listening at ${address}`);
+    console.log(`[Voxora Backend] Server listening on ${host}:${port} (${address})`);
     console.log(
       `[Voxora Backend] Database mode: ${
-        config.DATABASE_URL ? 'PostgreSQL (Supabase)' : 'In-Memory Simulation'
+        config.DATABASE_URL ? 'PostgreSQL (Supabase via connection pooler)' : 'In-Memory Simulation'
       }`
     );
   } catch (err) {
-    console.error('[Voxora Backend] Error starting server:', err);
+    console.error('[Voxora Backend] Fatal error starting server:', err);
     process.exit(1);
   }
 
-  const shutdown = async () => {
-    console.log('\n[Voxora Backend] Gracefully shutting down...');
-    await app.close();
-    await db.close();
-    process.exit(0);
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n[Voxora Backend] Received ${signal}. Commencing graceful shutdown...`);
+
+    try {
+      // 1. Close WebSockets with code 1012 ("Service Restart") to notify mobile clients
+      console.log('[Voxora Backend] Closing active WebSocket sessions (code 1012 - Service Restart)...');
+      connectionManager.closeAll(1012, 'Server restarting');
+
+      // 2. Stop accepting new HTTP requests and finish in-flight work
+      console.log('[Voxora Backend] Stopping HTTP server and waiting for in-flight requests...');
+      await app.close();
+
+      // 3. Close database connection pool
+      console.log('[Voxora Backend] Closing database connection pool...');
+      await db.close();
+
+      console.log('[Voxora Backend] Graceful shutdown completed cleanly.');
+      process.exit(0);
+    } catch (shutdownErr) {
+      console.error('[Voxora Backend] Error during graceful shutdown:', shutdownErr);
+      process.exit(1);
+    }
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 main();

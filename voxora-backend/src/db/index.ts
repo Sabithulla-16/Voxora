@@ -162,7 +162,7 @@ export class PostgresDatabase implements IDatabase {
   constructor(connectionString: string) {
     this.pool = new pg.Pool({
       connectionString,
-      ssl: connectionString.includes('supabase.co') ? { rejectUnauthorized: false } : undefined,
+      ssl: connectionString.includes('supabase') ? { rejectUnauthorized: false } : undefined,
       max: 20,
     });
   }

@@ -257,7 +257,7 @@ export class WebSocketHandler {
           }
 
           this.connectionManager.register(userNumber, ctx);
-          console.log('[WS Handler] REGISTER userNumber:', userNumber, 'remoteAddress:', _request.socket.remoteAddress);
+          console.log('[WS Handler] WebSocket authenticated successfully');
 
           // Reply authenticated confirmation
           socket.send(JSON.stringify({ type: 'connection.authenticated' }));

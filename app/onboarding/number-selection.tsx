@@ -16,6 +16,7 @@ import { validateVoxoraNumber, formatVoxoraNumber, toCanonicalVoxoraNumber, extr
 import { Screen, AppText } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { NumbersApi, AuthApi, SecureSession, ApiError } from '../../src/services';
+import { useServerWakeState } from '../../src/services/api/serverHealth';
 
 interface SuggestionItem {
   id: string;
@@ -35,6 +36,7 @@ interface ActiveReservation {
 export default function NumberSelectionScreen() {
   const router = useRouter();
   const { colors, spacing, radii, isDark } = useTheme();
+  const wakeState = useServerWakeState();
 
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [rawDigits, setRawDigits] = useState('');
@@ -581,6 +583,29 @@ export default function NumberSelectionScreen() {
 
           {/* Suggested Available Numbers Section */}
           <View style={{ marginBottom: spacing.lg }}>
+            {wakeState.isWaking ? (
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.accent,
+                  borderWidth: 1,
+                  borderRadius: radii.lg,
+                  padding: spacing.md,
+                  marginBottom: spacing.md,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />
+                  <AppText variant="caption" weight="bold" color="accent">
+                    Waking up secure server...
+                  </AppText>
+                </View>
+                <AppText variant="caption" color="secondary" style={{ marginTop: 4, lineHeight: 16 }}>
+                  {wakeState.message || 'Free cloud instance is booting up (~30s). Please hold on...'}
+                </AppText>
+              </View>
+            ) : null}
+
             <View style={styles.sectionHeaderRow}>
               <AppText variant="caption" weight="bold" color="secondary" uppercase letterSpacing={0.8}>
                 Suggestions for you

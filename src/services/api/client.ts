@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { ApiError, ApiErrorPayload } from './types';
 import { SecureSession } from '../storage/secureSession';
+import { serverHealth } from './serverHealth';
 
 const DEFAULT_TIMEOUT_MS = 10000;
 
@@ -8,11 +9,15 @@ export function getBaseUrl(): string {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
   }
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hostname === 'localhost') {
-    return 'http://localhost:3000';
+  if (__DEV__) {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hostname === 'localhost') {
+      return 'http://localhost:3000';
+    }
+    // Default to LAN IP for dev builds on local Wi-Fi
+    return 'http://192.168.1.39:3000';
   }
-  // Default to LAN IP for dev builds on local Wi-Fi
-  return 'http://192.168.1.39:3000';
+  // Release builds block cleartext HTTP on Android/iOS; default to HTTPS Render domain
+  return 'https://voxora-backend.onrender.com';
 }
 
 interface RequestOptions extends RequestInit {
@@ -184,10 +189,29 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
       throw err;
     }
 
-    if ((err as Error)?.name === 'AbortError') {
+    const isTimeout = (err as Error)?.name === 'AbortError';
+    const isNetwork = !isTimeout;
+
+    // Cold-start tolerance: Render's free tier can take 30-60s to wake from sleep.
+    // If the request timed out or failed to connect, trigger wake-up polling and retry once.
+    if (!isRetry && endpoint !== '/health' && endpoint !== '/health/deep') {
+      try {
+        const wokeUp = await serverHealth.ensureServerAwake(75000);
+        if (wokeUp) {
+          return await apiClient<T>(endpoint, {
+            ...options,
+            isRetry: true,
+          });
+        }
+      } catch {
+        // Fall through to throw original descriptive error
+      }
+    }
+
+    if (isTimeout) {
       throw new ApiError(408, {
         code: 'TIMEOUT',
-        message: 'Request timed out after 10 seconds. Please check your connection.',
+        message: 'The server is currently waking up or unreachable. Please try again in a moment.',
       });
     }
 

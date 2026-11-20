@@ -36,7 +36,6 @@ export class ConnectionManager {
    * Registers an authenticated WebSocket connection.
    */
   register(userNumber: string, ctx: WebSocketContext): void {
-    console.log('[ConnectionManager] REGISTER:', userNumber);
     const wasOnline = this.isOnline(userNumber);
 
     let set = this.connections.get(userNumber);
@@ -59,7 +58,6 @@ export class ConnectionManager {
    * Unregisters a disconnected or closed WebSocket connection.
    */
   unregister(userNumber: string, ctx: WebSocketContext): void {
-    console.log('[ConnectionManager] UNREGISTER:', userNumber);
     if (ctx.tokenExpTimeout) {
       clearTimeout(ctx.tokenExpTimeout);
     }
@@ -269,9 +267,10 @@ export class ConnectionManager {
   }
 
   /**
-   * Closes all connections and stops heartbeat (used in test teardown).
+   * Closes all connections and stops heartbeat (used in graceful shutdown and test teardown).
+   * Code 1012: Service Restarting (signals clients to reconnect with backoff).
    */
-  closeAll(): void {
+  closeAll(code = 1012, reason = 'Server restarting'): void {
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
@@ -281,7 +280,7 @@ export class ConnectionManager {
       for (const ctx of set) {
         if (ctx.tokenExpTimeout) clearTimeout(ctx.tokenExpTimeout);
         try {
-          ctx.socket.close();
+          ctx.socket.close(code, reason);
         } catch {
           // Ignore
         }

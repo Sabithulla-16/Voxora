@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: voxora-backend
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: voxora-backend
+    buildCommand: npm install && (cd ../packages/protocol && npm install && npm run build) && (cd ../packages/shared && npm install && npm run build) && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_MEDIA_BUCKET
+        value: media
+      - key: MEDIA_ADMIN_SECRET
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_ACCESS_EXPIRATION
+        value: 15m
+      - key: REFRESH_TOKEN_EXPIRATION_DAYS
+        value: "30"
+      - key: RESERVATION_DURATION_MINUTES
+        value: "10"
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: ENABLE_FCM_PUSH
+        value: "false"

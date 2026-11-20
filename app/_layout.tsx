@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../src/theme';
 import { AuthProvider } from '../src/contexts';
 import { notificationService } from '../src/services';
+import { serverHealth } from '../src/services/api/serverHealth';
 import { AppLockOverlay } from '../src/components';
 
 function RootNavigation() {
@@ -17,6 +18,8 @@ function RootNavigation() {
   const router = useRouter();
 
   useEffect(() => {
+    // Warm up the backend server immediately on app launch
+    serverHealth.warmup();
     notificationService.initNotifications(router);
   }, [router]);
 
