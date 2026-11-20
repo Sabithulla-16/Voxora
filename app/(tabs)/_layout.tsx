@@ -15,6 +15,7 @@ export default function TabsLayout() {
   const screenOptions = useMemo(
     () => ({
       headerShown: false,
+      sceneStyle: { backgroundColor: colors.bg },
       sceneContainerStyle: { backgroundColor: colors.bg },
       tabBarActiveTintColor: colors.accent,
       tabBarInactiveTintColor: colors.secondary,
