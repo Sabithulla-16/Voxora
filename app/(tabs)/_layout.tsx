@@ -5,12 +5,6 @@ import { useTheme } from '../../src/theme';
 
 export default function TabsLayout() {
   const { colors, typography } = useTheme();
-  const segments = useSegments();
-
-  // Hide the bottom tab bar when inside a child screen (like [number] in chats or contacts)
-  const shouldHideTabBar = useMemo(() => {
-    return segments.includes('[number]');
-  }, [segments]);
 
   const screenOptions = useMemo(
     () => ({
@@ -26,14 +20,13 @@ export default function TabsLayout() {
         height: 60,
         paddingBottom: 8,
         paddingTop: 8,
-        display: shouldHideTabBar ? ('none' as const) : ('flex' as const),
       },
       tabBarLabelStyle: {
         fontSize: typography.fontSize.caption,
         fontWeight: typography.fontWeight.medium,
       },
     }),
-    [colors, typography, shouldHideTabBar]
+    [colors, typography]
   );
 
   const renderChatsIcon = useCallback(
@@ -87,6 +80,7 @@ export default function TabsLayout() {
         options={{
           title: 'Chats',
           tabBarIcon: renderChatsIcon,
+          popToTopOnBlur: true,
         }}
       />
       <Tabs.Screen
@@ -94,6 +88,7 @@ export default function TabsLayout() {
         options={{
           title: 'Calls',
           tabBarIcon: renderCallsIcon,
+          popToTopOnBlur: true,
         }}
       />
       <Tabs.Screen
@@ -101,6 +96,7 @@ export default function TabsLayout() {
         options={{
           title: 'Contacts',
           tabBarIcon: renderContactsIcon,
+          popToTopOnBlur: true,
         }}
       />
       <Tabs.Screen
@@ -108,6 +104,7 @@ export default function TabsLayout() {
         options={{
           title: 'Settings',
           tabBarIcon: renderSettingsIcon,
+          popToTopOnBlur: true,
         }}
       />
       <Tabs.Screen

@@ -13,6 +13,8 @@ export default function ChatsRouteLayout() {
         contentStyle: { backgroundColor: colors.bg },
       }}
     >
+      <Stack.Screen name="[number]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="new-message" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="[number]/info" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="forward" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="[number]/search" options={{ animation: 'slide_from_right' }} />

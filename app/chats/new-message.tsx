@@ -11,11 +11,11 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText, Avatar } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { contactsRepository } from '../../../src/database/repositories/contactsRepository';
-import { NumbersApi } from '../../../src/services';
-import { Contact } from '../../../src/types';
+import { Screen, AppText, Avatar } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { contactsRepository } from '../../src/database/repositories/contactsRepository';
+import { NumbersApi } from '../../src/services';
+import { Contact } from '../../src/types';
 
 interface ContactSection {
   title: string;
@@ -295,8 +295,8 @@ export default function NewMessageScreen() {
   // Open individual chat with a contact
   const handleContactPress = useCallback(
     (contact: Contact) => {
-      router.push({
-        pathname: '/(tabs)/chats/[number]',
+      router.navigate({
+        pathname: '/chats/[number]',
         params: {
           number: contact.phoneNumber,
         },
@@ -308,8 +308,8 @@ export default function NewMessageScreen() {
   // Open individual chat with direct looked-up number
   const handleDirectMessagePress = useCallback(() => {
     if (!lookupNumberCandidate) return;
-    router.push({
-      pathname: '/(tabs)/chats/[number]',
+    router.navigate({
+      pathname: '/chats/[number]',
       params: {
         number: lookupNumberCandidate,
       },
@@ -321,11 +321,11 @@ export default function NewMessageScreen() {
     const cleanDigits = searchQuery.replace(/\D/g, '');
     if (cleanDigits.length >= 4) {
       router.push({
-        pathname: '/(tabs)/contacts/add',
+        pathname: '/contacts/add',
         params: { initialNumber: cleanDigits },
       });
     } else {
-      router.push('/(tabs)/contacts/add');
+      router.push('/contacts/add');
     }
   }, [router, searchQuery]);
 
@@ -333,7 +333,7 @@ export default function NewMessageScreen() {
   const handleProfilePress = useCallback(
     (contact: Contact) => {
       router.push({
-        pathname: '/(tabs)/contacts/[number]',
+        pathname: '/contacts/[number]',
         params: { number: contact.phoneNumber },
       });
     },

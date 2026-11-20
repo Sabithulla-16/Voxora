@@ -15,6 +15,7 @@ import {
   AppState,
   Image,
   Linking,
+  BackHandler,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,26 +24,26 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Screen, AppText, VoiceMessageBubble } from '../../../src/components';
-import { voiceRecorder, RecorderState } from '../../../src/services/audio/voiceRecorder';
-import { voicePlayer } from '../../../src/services/audio/voicePlayer';
-import { formatAudioDuration } from '../../../src/services/audio/waveformUtils';
-import { useTheme } from '../../../src/theme';
-import { contactsRepository } from '../../../src/database/repositories/contactsRepository';
-import { blockedRepository } from '../../../src/database/repositories/blockedRepository';
-import { settingsRepository } from '../../../src/database/repositories/settingsRepository';
-import { messagesRepository, getConversationId } from '../../../src/database/repositories/messagesRepository';
-import { conversationsRepository } from '../../../src/database/repositories/conversationsRepository';
-import { attachmentsRepository } from '../../../src/database/repositories/attachmentsRepository';
-import { mediaTransport } from '../../../src/services/media/mediaTransport';
-import { securityService } from '../../../src/services/security/securityService';
-import { Attachment } from '../../../src/types/attachment';
-import { wsTransport } from '../../../src/services/messaging/wsTransport';
-import { presenceService, PresenceInfo, formatLastSeen } from '../../../src/services/presence/presenceService';
-import { linkPreviewService } from '../../../src/services/preview/linkPreviewService';
-import { apiClient } from '../../../src/services/api/client';
-import { Message } from '../../../src/types/message';
-import { Contact } from '../../../src/types';
+import { Screen, AppText, VoiceMessageBubble } from '../../src/components';
+import { voiceRecorder, RecorderState } from '../../src/services/audio/voiceRecorder';
+import { voicePlayer } from '../../src/services/audio/voicePlayer';
+import { formatAudioDuration } from '../../src/services/audio/waveformUtils';
+import { useTheme } from '../../src/theme';
+import { contactsRepository } from '../../src/database/repositories/contactsRepository';
+import { blockedRepository } from '../../src/database/repositories/blockedRepository';
+import { settingsRepository } from '../../src/database/repositories/settingsRepository';
+import { messagesRepository, getConversationId } from '../../src/database/repositories/messagesRepository';
+import { conversationsRepository } from '../../src/database/repositories/conversationsRepository';
+import { attachmentsRepository } from '../../src/database/repositories/attachmentsRepository';
+import { mediaTransport } from '../../src/services/media/mediaTransport';
+import { securityService } from '../../src/services/security/securityService';
+import { Attachment } from '../../src/types/attachment';
+import { wsTransport } from '../../src/services/messaging/wsTransport';
+import { presenceService, PresenceInfo, formatLastSeen } from '../../src/services/presence/presenceService';
+import { linkPreviewService } from '../../src/services/preview/linkPreviewService';
+import { apiClient } from '../../src/services/api/client';
+import { Message } from '../../src/types/message';
+import { Contact } from '../../src/types';
 
 const PAGE_SIZE = 30;
 
@@ -1152,6 +1153,31 @@ export default function IndividualChatScreen() {
     }
   }, [router]);
 
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isAttachmentSheetVisible) {
+        setIsAttachmentSheetVisible(false);
+        return true;
+      }
+      if (isActionsSheetVisible) {
+        setIsActionsSheetVisible(false);
+        return true;
+      }
+      if (isOverflowVisible) {
+        setIsOverflowVisible(false);
+        return true;
+      }
+      if (recorderState !== 'idle') {
+        voiceRecorder.cancelRecording();
+        setRecorderState('idle');
+        return true;
+      }
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isAttachmentSheetVisible, isActionsSheetVisible, isOverflowVisible, recorderState, handleBack]);
+
   const displayInitials = useMemo(() => {
     if (contact?.avatarInitials) return contact.avatarInitials;
     if (contact?.name) {
@@ -1165,7 +1191,7 @@ export default function IndividualChatScreen() {
   const handleOpenProfile = useCallback(() => {
     if (!contactNumber) return;
     router.push({
-      pathname: '/(tabs)/contacts/[number]',
+      pathname: '/contacts/[number]',
       params: { number: contactNumber },
     });
   }, [router, contactNumber]);

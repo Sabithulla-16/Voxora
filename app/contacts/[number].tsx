@@ -10,15 +10,16 @@ import {
   Alert,
   Modal,
   Share,
+  BackHandler,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { contactsRepository } from '../../../src/database/repositories/contactsRepository';
-import { blockedRepository } from '../../../src/database/repositories/blockedRepository';
-import { Contact } from '../../../src/types';
+import { Screen, AppText } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { contactsRepository } from '../../src/database/repositories/contactsRepository';
+import { blockedRepository } from '../../src/database/repositories/blockedRepository';
+import { Contact } from '../../src/types';
 
 const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
@@ -112,8 +113,8 @@ export default function ContactProfileScreen() {
 
   // Navigate to Individual Chat
   const handleMessagePress = useCallback(() => {
-    router.push({
-      pathname: '/(tabs)/chats/[number]',
+    router.navigate({
+      pathname: '/chats/[number]',
       params: {
         number: formattedNumber || rawNumber,
       },
@@ -156,6 +157,36 @@ export default function ContactProfileScreen() {
       router.replace('/(tabs)/contacts');
     }
   }, [router]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isOverflowMenuVisible) {
+        setIsOverflowMenuVisible(false);
+        return true;
+      }
+      if (isEditNameModalVisible) {
+        setIsEditNameModalVisible(false);
+        return true;
+      }
+      if (isBlockDialogVisible) {
+        setIsBlockDialogVisible(false);
+        return true;
+      }
+      if (isRemoveDialogVisible) {
+        setIsRemoveDialogVisible(false);
+        return true;
+      }
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [
+    isOverflowMenuVisible,
+    isEditNameModalVisible,
+    isBlockDialogVisible,
+    isRemoveDialogVisible,
+    handleBack,
+  ]);
 
   // Confirm delete contact
   const handleConfirmRemove = useCallback(async () => {

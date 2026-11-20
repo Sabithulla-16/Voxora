@@ -13,12 +13,12 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { contactsRepository } from '../../../src/database/repositories/contactsRepository';
-import { NumbersApi } from '../../../src/services/api/numbers';
-import { SecureSession } from '../../../src/services/storage/secureSession';
-import { Contact } from '../../../src/types';
+import { Screen, AppText } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { contactsRepository } from '../../src/database/repositories/contactsRepository';
+import { NumbersApi } from '../../src/services/api/numbers';
+import { SecureSession } from '../../src/services/storage/secureSession';
+import { Contact } from '../../src/types';
 
 type SearchState = 'idle' | 'searching' | 'found' | 'own_number' | 'notfound' | 'error';
 
@@ -106,14 +106,17 @@ export default function AddContactScreen() {
       if (localMatch) {
         // If already saved, immediately navigate to its Contact Profile
         router.replace({
-          pathname: '/(tabs)/contacts/[number]',
+          pathname: '/contacts/[number]',
           params: { number: localMatch.phoneNumber },
         });
         return;
       }
 
       // 3. Query registry via backend API
-      const normalizedQuery = `+91 ${digitsOnly}`;
+      const normalizedQuery =
+        digitsOnly.length === 10
+          ? `+91 ${digitsOnly.slice(0, 4)} ${digitsOnly.slice(4)}`
+          : `+91 ${digitsOnly}`;
       let exists = false;
 
       try {
@@ -186,7 +189,7 @@ export default function AddContactScreen() {
       // Brief delay for visual feedback, then navigate to Contact Profile
       setTimeout(() => {
         router.replace({
-          pathname: '/(tabs)/contacts/[number]',
+          pathname: '/contacts/[number]',
           params: { number: newContact.phoneNumber },
         });
       }, 500);

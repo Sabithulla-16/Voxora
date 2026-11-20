@@ -12,10 +12,10 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { Screen, VoxoraLogo } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { settingsRepository, LocalProfile } from '../../../src/database/repositories/settingsRepository';
-import { SecureSession } from '../../../src/services';
+import { Screen, VoxoraLogo } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { settingsRepository, LocalProfile } from '../../src/database/repositories/settingsRepository';
+import { SecureSession } from '../../src/services';
 
 export default function SettingsHomeScreen() {
   const router = useRouter();

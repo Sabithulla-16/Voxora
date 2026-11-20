@@ -203,7 +203,7 @@ export default function SearchInChatScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace(`/(tabs)/chats/${number}`);
+      router.replace(`/chats/${number}`);
     }
   }, [router, number]);
 
@@ -211,7 +211,7 @@ export default function SearchInChatScreen() {
   const handleSelectResult = useCallback(
     (item: Message) => {
       router.replace({
-        pathname: '/(tabs)/chats/[number]',
+        pathname: '/chats/[number]',
         params: {
           number: number || '',
           highlightMessageId: item.id,

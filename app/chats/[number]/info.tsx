@@ -94,7 +94,7 @@ export default function MessageInfoScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace(`/(tabs)/chats/${number}`);
+      router.replace(`/chats/${number}`);
     }
   }, [router, number]);
 

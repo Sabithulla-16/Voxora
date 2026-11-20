@@ -264,7 +264,7 @@ class NotificationService {
     if (phoneNumber && this.navigationRouter) {
       try {
         this.navigationRouter.push({
-          pathname: '/(tabs)/chats/[number]',
+          pathname: '/chats/[number]',
           params: { number: String(phoneNumber) },
         });
       } catch {
@@ -338,7 +338,7 @@ class NotificationService {
         if (phoneNumber && this.navigationRouter) {
           try {
             this.navigationRouter.push({
-              pathname: '/(tabs)/chats/[number]',
+              pathname: '/chats/[number]',
               params: { number: String(phoneNumber) },
             });
           } catch {

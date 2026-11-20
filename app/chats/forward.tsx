@@ -276,7 +276,7 @@ export default function ForwardMessageScreen() {
         if (router.canGoBack()) {
           router.back();
         } else if (params.fromNumber) {
-          router.replace(`/(tabs)/chats/${params.fromNumber}`);
+          router.replace(`/chats/${params.fromNumber}`);
         } else {
           router.replace('/(tabs)/chats');
         }

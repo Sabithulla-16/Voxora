@@ -12,12 +12,12 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Line } from 'react-native-svg';
-import { Screen, AppText, Avatar } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { conversationsRepository } from '../../../src/database/repositories/conversationsRepository';
-import { ConversationSummary, MessageDeliveryStatus } from '../../../src/types';
-import { SecureStorage } from '../../../src/services';
-import { presenceService } from '../../../src/services/presence/presenceService';
+import { Screen, AppText, Avatar } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { conversationsRepository } from '../../src/database/repositories/conversationsRepository';
+import { ConversationSummary, MessageDeliveryStatus } from '../../src/types';
+import { SecureStorage } from '../../src/services';
+import { presenceService } from '../../src/services/presence/presenceService';
 
 // -------------------------------------------------------------
 // Delivery Tick Component for Outgoing Messages
@@ -347,7 +347,7 @@ export default function ChatsDashboardScreen() {
   const handleConversationPress = useCallback(
     (item: ConversationSummary) => {
       router.push({
-        pathname: '/(tabs)/chats/[number]',
+        pathname: '/chats/[number]',
         params: { number: item.phoneNumber || item.name },
       });
     },
@@ -356,7 +356,7 @@ export default function ChatsDashboardScreen() {
 
   // Navigate to New Message
   const handleNewMessagePress = useCallback(() => {
-    router.push('/(tabs)/chats/new-message');
+    router.push('/chats/new-message');
   }, [router]);
 
   // FlatList Key Extractor

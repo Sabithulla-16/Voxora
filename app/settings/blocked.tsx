@@ -99,7 +99,7 @@ export default function BlockedContactsScreen() {
     if (!selectedContact) return;
     setIsActionMenuVisible(false);
     router.push({
-      pathname: '/(tabs)/contacts/[number]',
+      pathname: '/contacts/[number]',
       params: { number: selectedContact.phoneNumber },
     });
   }, [selectedContact, router]);

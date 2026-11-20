@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText } from '../../../src/components';
-import { useTheme } from '../../../src/theme';
-import { contactsRepository } from '../../../src/database/repositories/contactsRepository';
-import { Contact } from '../../../src/types';
+import { Screen, AppText } from '../../src/components';
+import { useTheme } from '../../src/theme';
+import { contactsRepository } from '../../src/database/repositories/contactsRepository';
+import { Contact } from '../../src/types';
 
 interface ContactSection {
   title: string;
@@ -112,7 +112,7 @@ export default function ContactsListScreen() {
     (contact: Contact) => {
       setIsActionModalVisible(false);
       router.push({
-        pathname: '/(tabs)/contacts/[number]',
+        pathname: '/contacts/[number]',
         params: {
           number: contact.phoneNumber,
         },
@@ -125,8 +125,8 @@ export default function ContactsListScreen() {
   const handleOpenChat = useCallback(
     (contact: Contact) => {
       setIsActionModalVisible(false);
-      router.push({
-        pathname: '/(tabs)/chats/[number]',
+      router.navigate({
+        pathname: '/chats/[number]',
         params: {
           number: contact.phoneNumber,
         },
@@ -137,11 +137,11 @@ export default function ContactsListScreen() {
 
   // Quick Action calls
   const handleQuickCall = useCallback((contact: Contact) => {
-    Alert.alert('Voice Call', `Direct voice calling to ${contact.name} is coming in the next release.`);
+    Alert.alert('Voice Call', `Direct voice calling to ${contact.name} isn't available yet.`);
   }, []);
 
   const handleQuickVideo = useCallback((contact: Contact) => {
-    Alert.alert('Video Call', `High-definition video calling with ${contact.name} is coming in the next release.`);
+    Alert.alert('Video Call', `High-definition video calling with ${contact.name} isn't available yet.`);
   }, []);
 
   // Open Action Sheet Modal
@@ -248,7 +248,7 @@ export default function ContactsListScreen() {
 
           {/* Add Contact CTA Button */}
           <TouchableOpacity
-            onPress={() => router.push('/(tabs)/contacts/add')}
+            onPress={() => router.push('/contacts/add')}
             style={[styles.addBtn, { backgroundColor: colors.accent }]}
             activeOpacity={0.8}
             aria-label="Add Contact"
@@ -322,7 +322,7 @@ export default function ContactsListScreen() {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/contacts/add')}
+                onPress={() => router.push('/contacts/add')}
                 style={[styles.stateActionBtn, { backgroundColor: colors.accent, borderColor: colors.accent }]}
               >
                 <Text style={[styles.stateActionBtnText, { color: '#FFFFFF' }]}>Add Your First Contact</Text>
@@ -483,7 +483,7 @@ export default function ContactsListScreen() {
       {/* FLOATING ACTION BUTTON (Secondary quick access)               */}
       {/* ------------------------------------------------------------- */}
       <TouchableOpacity
-        onPress={() => router.push('/(tabs)/contacts/add')}
+        onPress={() => router.push('/contacts/add')}
         style={[
           styles.fab,
           {
