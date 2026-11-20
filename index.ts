@@ -1,8 +1,7 @@
-import { registerRootComponent } from 'expo';
+import { notificationService } from './src/services/notifications/notificationService';
 
-import App from './App';
+// Register background/headless notification event handler before UI mounts
+notificationService.registerBackgroundHandler();
 
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
-registerRootComponent(App);
+// Boot the Expo Router application
+import 'expo-router/entry';

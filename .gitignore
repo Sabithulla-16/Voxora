@@ -32,6 +32,9 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+*service-account*.json
+google-services.json
 
 # typescript
 *.tsbuildinfo
@@ -39,3 +42,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local test captures and database artifacts
+/*.png
+/*.jpg
+/*.pdf
+/*.xml
+/*.db
+/*.db-*
+

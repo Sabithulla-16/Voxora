@@ -1,6 +1,27 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
-  }
+    "strict": true,
+    "types": ["node"],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@voxora/shared": [
+        "./packages/shared/src/index.ts"
+      ],
+      "@voxora/protocol": [
+        "./packages/protocol/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "voxora-backend",
+    "tests"
+  ]
 }

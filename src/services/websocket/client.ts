@@ -1,0 +1,258 @@
+import { AppState, AppStateStatus } from 'react-native';
+import { getBaseUrl, refreshAccessToken } from '../api/client';
+import { SecureSession } from '../storage/secureSession';
+
+export type WebSocketState = 'disconnected' | 'connecting' | 'connected' | 'authenticated';
+export type MessageListener = (event: any) => void;
+export type StateListener = (state: WebSocketState) => void;
+
+class WebSocketClient {
+  private socket: WebSocket | null = null;
+  private state: WebSocketState = 'disconnected';
+  private reconnectAttempts = 0;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private isPaused = false;
+  private messageListeners = new Set<MessageListener>();
+  private stateListeners = new Set<StateListener>();
+  private appStateSubscription: { remove: () => void } | null = null;
+  private authTimeout: NodeJS.Timeout | null = null;
+
+  constructor() {
+    this.setupAppStateListener();
+  }
+
+  private setupAppStateListener() {
+    this.appStateSubscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus) => {
+        if (nextState === 'background') {
+          this.isPaused = true;
+          this.disconnect();
+        } else if (nextState === 'active') {
+          this.isPaused = false;
+          this.reconnectAttempts = 0;
+          this.connect();
+        }
+      }
+    );
+  }
+
+  private setState(newState: WebSocketState) {
+    if (this.state !== newState) {
+      this.state = newState;
+      this.stateListeners.forEach((listener) => {
+        try {
+          listener(newState);
+        } catch {
+          // Ignore listener error
+        }
+      });
+    }
+  }
+
+  public getState(): WebSocketState {
+    return this.state;
+  }
+
+  public isAuthenticated(): boolean {
+    return this.state === 'authenticated';
+  }
+
+  /**
+   * Connects to Voxora WebSocket server (/v1/ws).
+   */
+  public async connect(): Promise<void> {
+    if (this.isPaused) return;
+    if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    const token = await SecureSession.getAccessToken();
+    if (!token) {
+      // User is not logged in yet
+      this.setState('disconnected');
+      return;
+    }
+
+    const baseUrl = getBaseUrl();
+    const wsUrl = baseUrl.replace(/^http/, 'ws') + '/v1/ws';
+
+    this.setState('connecting');
+    console.log('[WebSocketClient] Connecting to:', wsUrl);
+
+    try {
+      this.socket = new WebSocket(wsUrl);
+
+      this.socket.onopen = async () => {
+        this.setState('connected');
+        console.log('[WebSocketClient] Connected to server, authenticating...');
+        // Authenticate within 5s window
+        const currentToken = await SecureSession.getAccessToken();
+        if (currentToken && this.socket?.readyState === WebSocket.OPEN) {
+          this.sendRaw({
+            type: 'connection.authenticate',
+            accessToken: currentToken,
+          });
+
+          // 5-second auth watchdog
+          this.authTimeout = setTimeout(() => {
+            if (this.state !== 'authenticated') {
+              console.warn('[WebSocketClient] Auth timeout watchdog fired');
+              this.socket?.close(4001, 'Auth confirmation timeout');
+            }
+          }, 5000);
+        }
+      };
+
+      this.socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          this.handleIncomingMessage(data);
+        } catch {
+          // Ignore unparseable raw frame
+        }
+      };
+
+      this.socket.onerror = () => {
+        // Handled in onclose
+      };
+
+      this.socket.onclose = async (event) => {
+        if (this.authTimeout) {
+          clearTimeout(this.authTimeout);
+          this.authTimeout = null;
+        }
+
+        this.socket = null;
+        this.setState('disconnected');
+
+        if (this.isPaused) return;
+
+        // If closed due to token expiry (code 4001), refresh token and retry
+        if (event.code === 4001) {
+          const newToken = await refreshAccessToken();
+          if (newToken) {
+            this.reconnectAttempts = 0;
+            this.connect();
+            return;
+          }
+        }
+
+        this.scheduleReconnect();
+      };
+    } catch {
+      this.setState('disconnected');
+      this.scheduleReconnect();
+    }
+  }
+
+  private handleIncomingMessage(data: any) {
+    if (data.type === 'connection.authenticated') {
+      if (this.authTimeout) {
+        clearTimeout(this.authTimeout);
+        this.authTimeout = null;
+      }
+      this.setState('authenticated');
+      this.reconnectAttempts = 0;
+      console.log('[WebSocketClient] Authenticated successfully; syncing queue');
+
+      // Automatically sync offline queue on authentication
+      this.sendRaw({ type: 'queue.sync' });
+
+      // Ensure device push token is synced for current authenticated user
+      import('../notifications/notificationService')
+        .then(({ notificationService }) => {
+          notificationService.registerForPushNotifications().catch(() => {});
+        })
+        .catch(() => {});
+    }
+
+    // Broadcast event to all registered listeners
+    this.messageListeners.forEach((listener) => {
+      try {
+        listener(data);
+      } catch {
+        // Prevent listener error from interrupting dispatcher
+      }
+    });
+  }
+
+  private scheduleReconnect() {
+    if (this.isPaused || this.reconnectTimer) return;
+
+    // Exponential backoff with jitter: min(1000 * 1.5^n, 30000) + random(0..500)ms
+    const baseDelay = Math.min(1000 * Math.pow(1.5, this.reconnectAttempts), 30000);
+    const jitter = Math.floor(Math.random() * 500);
+    const delay = baseDelay + jitter;
+
+    this.reconnectAttempts++;
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  public disconnect(): void {
+    if (this.authTimeout) {
+      clearTimeout(this.authTimeout);
+      this.authTimeout = null;
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      try {
+        this.socket.close();
+      } catch {
+        // Ignore
+      }
+      this.socket = null;
+    }
+    this.setState('disconnected');
+  }
+
+  /**
+   * Sends a payload if authenticated. Returns true if queued/sent, false if offline.
+   */
+  public send(payload: any): boolean {
+    if (this.state !== 'authenticated' || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    return this.sendRaw(payload);
+  }
+
+  private sendRaw(payload: any): boolean {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    try {
+      this.socket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public onMessage(listener: MessageListener): () => void {
+    this.messageListeners.add(listener);
+    return () => {
+      this.messageListeners.delete(listener);
+    };
+  }
+
+  public onStateChange(listener: StateListener): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+}
+
+export const wsClient = new WebSocketClient();
