@@ -41,7 +41,7 @@ export default function ImageViewerScreen() {
     conversationId?: string;
   }>();
 
-  const { colors, isDark, setMode } = useTheme();
+  const { colors, isDark } = useTheme();
 
   // All images in this conversation for swiping
   const [images, setImages] = useState<Attachment[]>([]);
@@ -308,15 +308,6 @@ export default function ImageViewerScreen() {
           </TouchableOpacity>
 
           <View style={styles.headerRightActions}>
-            <TouchableOpacity
-              onPress={() => setMode(isDark ? 'light' : 'dark')}
-              style={styles.iconBtn}
-              activeOpacity={0.8}
-              accessibilityLabel="Toggle Theme"
-            >
-              <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={20} color={colors.secondary} />
-            </TouchableOpacity>
-
             <TouchableOpacity
               onPress={() => setIsOverflowMenuVisible((prev) => !prev)}
               style={styles.iconBtn}

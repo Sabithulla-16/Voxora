@@ -16,7 +16,7 @@ import { SecureSession } from '../../src/services';
 export default function RegistrationSuccessScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ number?: string }>();
-  const { colors, spacing, radii, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, isDark } = useTheme();
   const [copied, setCopied] = useState(false);
   const [voxoraNumber, setVoxoraNumber] = useState(params.number || '+91 8400 123456');
 
@@ -37,10 +37,6 @@ export default function RegistrationSuccessScreen() {
     setTimeout(() => {
       setCopied(false);
     }, 2000);
-  };
-
-  const toggleTheme = () => {
-    setMode(isDark ? 'light' : 'dark');
   };
 
   const handleContinue = () => {
@@ -73,25 +69,7 @@ export default function RegistrationSuccessScreen() {
             </View>
           </View>
 
-          {/* Theme Switcher Button */}
-          <TouchableOpacity
-            onPress={toggleTheme}
-            activeOpacity={0.7}
-            style={[
-              styles.navBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radii.full,
-              },
-            ]}
-          >
-            <Ionicons
-              name={isDark ? 'moon' : 'sunny'}
-              size={16}
-              color={colors.secondary}
-            />
-          </TouchableOpacity>
+          <View style={{ width: 36 }} />
         </View>
 
         {/* Scrollable Center Content */}

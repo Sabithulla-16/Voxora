@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
-import { useColorScheme as useRNColorScheme } from 'react-native';
+import { useColorScheme as useRNColorScheme, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import {
+  setNativeSystemUIBackground,
+  setNativeNavigationBarStyle,
+  hideSplash,
+} from './nativeTheme';
 import { settingsRepository } from '../database/repositories/settingsRepository';
 import {
   lightColors,
@@ -37,15 +43,27 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   initialMode = 'system',
 }) => {
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
+  const [isReady, setIsReady] = useState(false);
   const systemScheme = useRNColorScheme();
 
   useEffect(() => {
     let isMounted = true;
-    settingsRepository.getTheme().then((saved) => {
-      if (isMounted && saved) {
-        setModeState(saved);
+
+    // Read saved choice before first render
+    (async () => {
+      try {
+        const saved = await settingsRepository.getTheme();
+        if (isMounted && saved) {
+          setModeState(saved);
+        }
+      } catch {
+        // Fallback to initialMode
+      } finally {
+        if (isMounted) {
+          setIsReady(true);
+        }
       }
-    });
+    })();
 
     const unsubscribe = settingsRepository.subscribe(() => {
       settingsRepository.getTheme().then((saved) => {
@@ -77,6 +95,18 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     return isDark ? darkColors : lightColors;
   }, [isDark]);
 
+  // Sync native window background and navigation bar
+  useEffect(() => {
+    setNativeSystemUIBackground(colors.bg);
+    setNativeNavigationBarStyle(isDark ? 'light' : 'dark');
+  }, [colors.bg, isDark]);
+
+  const handleRootLayout = useCallback(async () => {
+    if (isReady) {
+      await hideSplash();
+    }
+  }, [isReady]);
+
   const value = useMemo<ThemeContextValue>(
     () => ({
       mode,
@@ -87,12 +117,18 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
       radii,
       typography,
     }),
-    [mode, isDark, colors]
+    [mode, setMode, isDark, colors]
   );
 
   return (
     <ThemeContext.Provider value={value}>
-      {children}
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View
+        style={{ flex: 1, backgroundColor: colors.bg }}
+        onLayout={handleRootLayout}
+      >
+        {isReady ? children : null}
+      </View>
     </ThemeContext.Provider>
   );
 };

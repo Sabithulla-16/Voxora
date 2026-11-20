@@ -40,7 +40,7 @@ export default function SharedMediaScreen() {
     conversationId?: string;
   }>();
 
-  const { colors, isDark, setMode } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const conversationId = useMemo(() => {
     if (params.conversationId) return params.conversationId;
@@ -236,15 +236,7 @@ export default function SharedMediaScreen() {
         </Text>
 
         <View style={styles.headerRightActions}>
-          {!isSelectionMode ? (
-            <TouchableOpacity
-              onPress={() => setMode(isDark ? 'light' : 'dark')}
-              style={styles.headerBtn}
-              activeOpacity={0.8}
-            >
-              <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={19} color={colors.secondary} />
-            </TouchableOpacity>
-          ) : (
+          {isSelectionMode ? (
             <TouchableOpacity
               onPress={() => {
                 const all = activeTab === 'photos' ? photos : documents;
@@ -262,7 +254,7 @@ export default function SharedMediaScreen() {
                   : 'Select All'}
               </Text>
             </TouchableOpacity>
-          )}
+          ) : null}
         </View>
       </View>
 

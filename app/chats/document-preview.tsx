@@ -40,7 +40,7 @@ export default function DocumentPreviewScreen() {
     messageId?: string;
   }>();
 
-  const { colors, isDark, setMode } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
@@ -312,14 +312,6 @@ export default function DocumentPreviewScreen() {
         </View>
 
         <View style={styles.headerRightActions}>
-          <TouchableOpacity
-            onPress={() => setMode(isDark ? 'light' : 'dark')}
-            style={styles.headerBtn}
-            activeOpacity={0.8}
-          >
-            <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={19} color={colors.secondary} />
-          </TouchableOpacity>
-
           <TouchableOpacity
             onPress={() => setIsMoreMenuVisible(true)}
             style={styles.headerBtn}

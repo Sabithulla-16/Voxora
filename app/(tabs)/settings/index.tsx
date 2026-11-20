@@ -19,7 +19,7 @@ import { SecureSession } from '../../../src/services';
 
 export default function SettingsHomeScreen() {
   const router = useRouter();
-  const { colors, spacing, isDark, setMode } = useTheme();
+  const { colors, spacing, isDark } = useTheme();
 
   const [profile, setProfile] = useState<LocalProfile>({
     displayName: 'Voxora User',
@@ -64,10 +64,6 @@ export default function SettingsHomeScreen() {
     return raw || '+91 8400 123456';
   }, [profile.phoneNumber]);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   const handleLogout = useCallback(async () => {
     setIsLogoutModalVisible(false);
     await SecureSession.clearSession();
@@ -77,7 +73,7 @@ export default function SettingsHomeScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       {/* ----------------------------------------------------------- */}
-      {/* APP HEADER: LOGO + WORDMARK + THEME SWITCHER                */}
+      {/* APP HEADER: LOGO + WORDMARK                                 */}
       {/* ----------------------------------------------------------- */}
       <View style={[styles.headerContainer, { borderBottomColor: 'transparent' }]}>
         <View style={styles.brandRow}>
@@ -87,19 +83,6 @@ export default function SettingsHomeScreen() {
             <View style={[styles.brandDot, { backgroundColor: colors.accent }]} />
           </View>
         </View>
-
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.themeToggleBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          activeOpacity={0.7}
-          aria-label="Toggle theme"
-        >
-          <Ionicons
-            name={isDark ? 'sunny-outline' : 'moon-outline'}
-            size={18}
-            color={colors.text}
-          />
-        </TouchableOpacity>
       </View>
 
       <ScrollView

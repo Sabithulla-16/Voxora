@@ -32,15 +32,22 @@ function RootNavigation() {
   );
 }
 
+function RootInner() {
+  const { colors } = useTheme();
+  return (
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bg }}>
+      <AuthProvider>
+        <RootNavigation />
+        <AppLockOverlay />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
+
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <ThemeProvider initialMode="system">
-        <AuthProvider>
-          <RootNavigation />
-          <AppLockOverlay />
-        </AuthProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <ThemeProvider initialMode="system">
+      <RootInner />
+    </ThemeProvider>
   );
 }

@@ -26,7 +26,7 @@ export default function ContactProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ number: string }>();
   const rawNumber = params.number || '';
-  const { colors, spacing, radii, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, isDark } = useTheme();
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
@@ -181,42 +181,29 @@ export default function ContactProfileScreen() {
     }
   }, [isBlocked, rawNumber, displayName, showToast]);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']}>
+    <Screen>
       {/* ------------------------------------------------------------- */}
-      {/* HEADER: Back Button, "Contact Profile", Theme & Overflow Menu */}
+      {/* APP BAR / TOP HEADER */}
       {/* ------------------------------------------------------------- */}
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.bg }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <TouchableOpacity
           onPress={handleBack}
           style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
           activeOpacity={0.7}
-          aria-label="Go Back"
+          aria-label="Back"
         >
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </TouchableOpacity>
 
-        <AppText variant="body" weight="semibold" color="text" letterSpacing={-0.2} style={styles.headerTitle}>
-          Contact Profile
-        </AppText>
+        <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+          Contact Info
+        </Text>
 
         <View style={styles.headerRightActions}>
           <TouchableOpacity
-            onPress={toggleTheme}
-            style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            activeOpacity={0.7}
-            aria-label="Toggle Theme"
-          >
-            <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={18} color={colors.text} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
             onPress={() => setIsOverflowMenuVisible((prev) => !prev)}
-            style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border, marginLeft: 8 }]}
+            style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
             activeOpacity={0.7}
             aria-label="More Options"
           >

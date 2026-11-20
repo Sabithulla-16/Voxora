@@ -19,7 +19,7 @@ import { SecureStorage } from '../../src/services';
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, isDark } = useTheme();
 
   const [displayName, setDisplayName] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -38,10 +38,6 @@ export default function ProfileSetupScreen() {
 
   const isValid = displayName.trim().length >= 2;
   const showError = hasInteracted && displayName.length > 0 && !isValid;
-
-  const toggleTheme = () => {
-    setMode(isDark ? 'light' : 'dark');
-  };
 
   const handlePickAvatar = async () => {
     try {
@@ -115,25 +111,7 @@ export default function ProfileSetupScreen() {
             </AppText>
           </View>
 
-          {/* Theme Switcher Button */}
-          <TouchableOpacity
-            onPress={toggleTheme}
-            activeOpacity={0.7}
-            style={[
-              styles.navBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radii.full,
-              },
-            ]}
-          >
-            <Ionicons
-              name={isDark ? 'moon' : 'sunny'}
-              size={16}
-              color={colors.secondary}
-            />
-          </TouchableOpacity>
+          <View style={{ width: 36 }} />
         </View>
 
         {/* Scrollable Form Body */}

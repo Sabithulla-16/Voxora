@@ -18,7 +18,7 @@ import { settingsRepository, LocalProfile } from '../../src/database/repositorie
 
 export default function MyProfileScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, typography, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [profile, setProfile] = useState<LocalProfile>({
     displayName: 'Voxora User',
@@ -70,10 +70,6 @@ export default function MyProfileScreen() {
     return raw || '+91 8400 123456';
   }, [profile.phoneNumber]);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   const handleCopyNumber = useCallback(async () => {
     await Clipboard.setStringAsync(formattedNumber);
     showToast('Voxora number copied');
@@ -112,18 +108,7 @@ export default function MyProfileScreen() {
 
         <Text style={[styles.headerTitle, { color: colors.text }]}>My Profile</Text>
 
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          activeOpacity={0.7}
-          aria-label="Toggle theme"
-        >
-          <Ionicons
-            name={isDark ? 'sunny-outline' : 'moon-outline'}
-            size={18}
-            color={colors.text}
-          />
-        </TouchableOpacity>
+        <View style={{ width: 36 }} />
       </View>
 
       <ScrollView

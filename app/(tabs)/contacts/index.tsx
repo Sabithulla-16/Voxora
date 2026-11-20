@@ -36,7 +36,7 @@ function getAvatarBg(name: string): string {
 
 export default function ContactsListScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, typography, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [allContacts, setAllContacts] = useState<Contact[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -159,14 +159,10 @@ export default function ContactsListScreen() {
     await contactsRepository.deleteContact(target.phoneNumber);
   }, [selectedContact]);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   return (
     <Screen edges={['top', 'left', 'right']}>
       {/* ------------------------------------------------------------- */}
-      {/* HEADER: Sound-wave Logo + Wordmark, Theme Toggle              */}
+      {/* HEADER: Sound-wave Logo + Wordmark                            */}
       {/* ------------------------------------------------------------- */}
       <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.bg }]}>
         <View style={styles.headerLeft}>
@@ -182,15 +178,6 @@ export default function ContactsListScreen() {
             Voxora<Text style={{ color: colors.accent }}>.</Text>
           </Text>
         </View>
-
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.themeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          activeOpacity={0.7}
-          aria-label="Toggle Theme"
-        >
-          <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={18} color={colors.secondary} />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.container}>

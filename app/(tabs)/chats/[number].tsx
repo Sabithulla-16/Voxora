@@ -767,7 +767,7 @@ export default function IndividualChatScreen() {
     }
   }, [params.number]);
   const insets = useSafeAreaInsets();
-  const { colors, spacing, radii, typography, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);

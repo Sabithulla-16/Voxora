@@ -17,7 +17,7 @@ const { width } = Dimensions.get('window');
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, isDark, mode, setMode } = useTheme();
+  const { colors, spacing, radii, isDark } = useTheme();
 
   // Floating animations for the two participant nodes
   const floatAnim1 = useRef(new Animated.Value(0)).current;
@@ -93,14 +93,10 @@ export default function WelcomeScreen() {
     };
   }, []);
 
-  const toggleTheme = () => {
-    setMode(isDark ? 'light' : 'dark');
-  };
-
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.container}>
-        {/* Top Header: Brand Emblem + Wordmark + Theme Toggle */}
+        {/* Top Header: Brand Emblem + Wordmark */}
         <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingTop: spacing.sm }]}>
           <View style={styles.brandGroup}>
             {/* Small Geometric Soundwave Emblem */}
@@ -140,25 +136,7 @@ export default function WelcomeScreen() {
             </View>
           </View>
 
-          {/* Theme Switcher Button */}
-          <TouchableOpacity
-            onPress={toggleTheme}
-            activeOpacity={0.7}
-            style={[
-              styles.themeBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radii.full,
-              },
-            ]}
-          >
-            <Ionicons
-              name={isDark ? 'moon' : 'sunny'}
-              size={16}
-              color={colors.secondary}
-            />
-          </TouchableOpacity>
+          <View style={{ width: 36 }} />
         </View>
 
         {/* Center Section: Abstract Connection Visual + Editorial Text */}

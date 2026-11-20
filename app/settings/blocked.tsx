@@ -18,7 +18,7 @@ import { blockedRepository, BlockedContactItem } from '../../src/database/reposi
 
 export default function BlockedContactsScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, typography, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [blockedList, setBlockedList] = useState<BlockedContactItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -37,10 +37,6 @@ export default function BlockedContactsScreen() {
       setToastMessage(null);
     }, 2400);
   }, []);
-
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
 
   const loadBlockedContacts = useCallback(async () => {
     setIsLoading(true);
@@ -128,18 +124,7 @@ export default function BlockedContactsScreen() {
 
         <Text style={[styles.headerTitle, { color: colors.text }]}>Blocked Contacts</Text>
 
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          activeOpacity={0.7}
-          aria-label="Toggle Theme"
-        >
-          <Ionicons
-            name={isDark ? 'sunny-outline' : 'moon-outline'}
-            size={18}
-            color={colors.text}
-          />
-        </TouchableOpacity>
+        <View style={{ width: 36 }} />
       </View>
 
       <ScrollView

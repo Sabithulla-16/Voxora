@@ -34,7 +34,7 @@ const TIMEOUT_LABELS: Record<AutoLockTimeout, string> = {
 
 export default function SecuritySettingsScreen() {
   const router = useRouter();
-  const { colors, isDark, setMode } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const [settings, setSettings] = useState<SecuritySettings>({
     appLockEnabled: false,
@@ -107,10 +107,6 @@ export default function SecuritySettingsScreen() {
       unsubscribe();
     };
   }, []);
-
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
 
   // App Lock Switch Toggle
   const handleToggleAppLock = useCallback(
@@ -360,18 +356,7 @@ export default function SecuritySettingsScreen() {
 
         <Text style={[styles.headerTitle, { color: colors.text }]}>Security</Text>
 
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.themeToggleBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          activeOpacity={0.7}
-          aria-label="Toggle theme"
-        >
-          <Ionicons
-            name={isDark ? 'sunny-outline' : 'moon-outline'}
-            size={18}
-            color={colors.text}
-          />
-        </TouchableOpacity>
+        <View style={{ width: 36 }} />
       </View>
 
       <ScrollView

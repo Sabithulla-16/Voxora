@@ -41,7 +41,7 @@ function formatVoxoraInput(raw: string): string {
 export default function AddContactScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ initialNumber?: string }>();
-  const { colors, spacing, radii, typography, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [rawInput, setRawInput] = useState(params.initialNumber ? formatVoxoraInput(params.initialNumber) : '');
   const [customName, setCustomName] = useState('');
@@ -205,10 +205,6 @@ export default function AddContactScreen() {
     }
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -220,7 +216,7 @@ export default function AddContactScreen() {
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
       {/* ------------------------------------------------------------- */}
-      {/* HEADER: Back Button, Title, Theme Toggle                      */}
+      {/* HEADER: Back Button, Title                                    */}
       {/* ------------------------------------------------------------- */}
       <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.bg }]}>
         <TouchableOpacity
@@ -236,14 +232,7 @@ export default function AddContactScreen() {
           Add Contact
         </AppText>
 
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.headerIconButton, { backgroundColor: colors.subtle }]}
-          activeOpacity={0.7}
-          aria-label="Toggle theme"
-        >
-          <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={18} color={colors.text} />
-        </TouchableOpacity>
+        <View style={{ width: 36 }} />
       </View>
 
       <KeyboardAvoidingView

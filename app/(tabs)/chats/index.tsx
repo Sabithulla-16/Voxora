@@ -279,7 +279,7 @@ const SkeletonRow = memo(({ colors, radii, spacing }: { colors: any; radii: any;
 // -------------------------------------------------------------
 export default function ChatsDashboardScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, isDark, setMode } = useTheme();
+  const { colors, spacing, radii, isDark } = useTheme();
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -359,10 +359,6 @@ export default function ChatsDashboardScreen() {
     router.push('/(tabs)/chats/new-message');
   }, [router]);
 
-  const toggleTheme = useCallback(() => {
-    setMode(isDark ? 'light' : 'dark');
-  }, [isDark, setMode]);
-
   // FlatList Key Extractor
   const keyExtractor = useCallback((item: ConversationSummary, index: number) => item.id ? `${item.id}_${index}` : `conv_${index}`, []);
 
@@ -431,28 +427,8 @@ export default function ChatsDashboardScreen() {
             </View>
           </View>
 
-          {/* Right: Theme Toggle & User Profile Avatar */}
+          {/* Right: User Profile Avatar */}
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={toggleTheme}
-              activeOpacity={0.7}
-              style={[
-                styles.iconBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  borderRadius: radii.full,
-                },
-              ]}
-              aria-label="Toggle Theme"
-            >
-              <Ionicons
-                name={isDark ? 'moon' : 'sunny'}
-                size={16}
-                color={colors.secondary}
-              />
-            </TouchableOpacity>
-
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => router.push('/(tabs)/settings')}

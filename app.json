@@ -41,7 +41,8 @@
       ],
       "react-native-notify-kit",
       "expo-sharing",
-      "expo-audio"
+      "expo-audio",
+      "expo-splash-screen"
     ]
   }
 }
