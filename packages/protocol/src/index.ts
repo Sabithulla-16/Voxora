@@ -19,7 +19,7 @@ export const MessageSendSchema = z.object({
     .string()
     .min(1, 'ciphertext cannot be empty')
     .refine(
-      (val) => new TextEncoder().encode(val).length <= 65536,
+      (val: string) => new TextEncoder().encode(val).length <= 65536,
       'ciphertext exceeds max allowed size of 65536 bytes'
     ),
 });
