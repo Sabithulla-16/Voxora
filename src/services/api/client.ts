@@ -17,7 +17,7 @@ export function getBaseUrl(): string {
     return 'http://192.168.1.39:3000';
   }
   // Release builds block cleartext HTTP on Android/iOS; default to HTTPS Render domain
-  return 'https://voxora-backend.onrender.com';
+  return 'https://voxora-backend-cblo.onrender.com';
 }
 
 interface RequestOptions extends RequestInit {
