@@ -13,6 +13,7 @@ export interface ISupabaseStorageService {
   deleteObjects(objectPaths: string[]): Promise<number>;
   getObjectMetadata(objectPath: string): Promise<StorageObjectMetadata | null>;
   listObjects(): Promise<{ name: string; size: number }[]>;
+  ensureBucket?(): Promise<void>;
 }
 
 export class RealSupabaseStorageService implements ISupabaseStorageService {
@@ -23,6 +24,27 @@ export class RealSupabaseStorageService implements ISupabaseStorageService {
     this.bucket = config.SUPABASE_MEDIA_BUCKET;
     if (config.SUPABASE_URL && config.SUPABASE_SERVICE_ROLE_KEY && !config.SUPABASE_URL.includes('mock-supabase')) {
       this.client = createClient(config.SUPABASE_URL, config.SUPABASE_SERVICE_ROLE_KEY);
+    }
+  }
+
+  async ensureBucket(): Promise<void> {
+    try {
+      const client = this.getClient();
+      const { data: bucket, error: getError } = await client.storage.getBucket(this.bucket);
+      if (getError || !bucket) {
+        console.log(`[Storage] Bucket '${this.bucket}' not found. Auto-creating private bucket '${this.bucket}'...`);
+        const { error: createError } = await client.storage.createBucket(this.bucket, {
+          public: false,
+          fileSizeLimit: config.MEDIA_MAX_DOCUMENT_BYTES || 10485760,
+        });
+        if (createError && !createError.message?.includes('already exists')) {
+          console.warn(`[Storage] Auto-create bucket note: ${createError.message}`);
+        } else {
+          console.log(`[Storage] Private bucket '${this.bucket}' verified.`);
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[Storage] ensureBucket note: ${err?.message || err}`);
     }
   }
 

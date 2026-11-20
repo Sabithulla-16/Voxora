@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { config } from './config.js';
 import { createDatabase } from './db/index.js';
 import { connectionManager } from './ws/connection-manager.js';
+import { getStorageService } from './services/storage.service.js';
 
 async function main() {
   const db = createDatabase();
@@ -21,6 +22,9 @@ async function main() {
         config.DATABASE_URL ? 'PostgreSQL (Supabase via connection pooler)' : 'In-Memory Simulation'
       }`
     );
+
+    // Ensure Supabase private media bucket exists (auto-created if absent)
+    getStorageService().ensureBucket?.().catch(() => {});
   } catch (err) {
     console.error('[Voxora Backend] Fatal error starting server:', err);
     process.exit(1);
