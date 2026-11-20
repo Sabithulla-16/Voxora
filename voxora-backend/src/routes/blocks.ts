@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { BlockService } from '../services/block.service.js';
 import { AuthService } from '../services/auth.service.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
-import { VoxNumberSchema } from '../protocol/index.js';
 
 const BlockParamSchema = z.object({
-  number: VoxNumberSchema,
+  number: z.string().trim().min(5, 'Invalid number format').max(32),
 });
 
 export function createBlockRoutes(blockService: BlockService, authService: AuthService) {
