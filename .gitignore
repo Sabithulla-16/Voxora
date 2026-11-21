@@ -5,9 +5,15 @@ node_modules/
 
 # Expo
 .expo/
-dist/
+/dist/
 web-build/
 expo-env.d.ts
+
+# Allow pre-compiled internal workspace packages
+!packages/shared/dist/
+!packages/shared/dist/**
+!packages/protocol/dist/
+!packages/protocol/dist/**
 
 # Native
 .kotlin/

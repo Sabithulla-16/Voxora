@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "prebuild": "npm run build --prefix ../packages/protocol && npm run build --prefix ../packages/shared",
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run",

@@ -36,5 +36,8 @@ jobs:
       - name: Install Backend Dependencies
         run: npm install --prefix voxora-backend
 
+      - name: Build Backend (TypeScript compile)
+        run: npm run build --prefix voxora-backend
+
       - name: Run Backend Vitest Test Suite (97 tests)
         run: npm test --prefix voxora-backend
