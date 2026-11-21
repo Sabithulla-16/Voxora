@@ -3,7 +3,7 @@ import { initializeApp, cert, getApps, type App, type ServiceAccount } from 'fir
 import { getMessaging, type Message } from 'firebase-admin/messaging';
 import { config } from '../../config.js';
 
-export type PushWakeKind = 'new_message' | 'incoming_call';
+export type PushWakeKind = 'new_message' | 'incoming_call' | 'missed_call';
 
 export interface SendWakeResult {
   success: boolean;
@@ -12,7 +12,7 @@ export interface SendWakeResult {
 }
 
 export interface IFCMSender {
-  sendWake(token: string, kind?: PushWakeKind): Promise<SendWakeResult>;
+  sendWake(token: string, kind?: PushWakeKind, extraData?: Record<string, string>): Promise<SendWakeResult>;
 }
 
 /**
@@ -71,7 +71,11 @@ export class FCMSender implements IFCMSender {
     }
   }
 
-  async sendWake(token: string, kind: PushWakeKind = 'new_message'): Promise<SendWakeResult> {
+  async sendWake(
+    token: string,
+    kind: PushWakeKind = 'new_message',
+    extraData?: Record<string, string>
+  ): Promise<SendWakeResult> {
     if (!token) {
       return { success: false, shouldDeleteToken: true, error: 'Empty token' };
     }
@@ -82,11 +86,17 @@ export class FCMSender implements IFCMSender {
     }
 
     try {
+      const data: Record<string, string> = {
+        type: kind,
+      };
+
+      if (extraData?.callId) {
+        data.callId = extraData.callId;
+      }
+
       const message: Message = {
         token,
-        data: {
-          type: kind,
-        },
+        data,
         android: {
           priority: 'high',
         },

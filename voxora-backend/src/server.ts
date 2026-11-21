@@ -3,10 +3,19 @@ import { config } from './config.js';
 import { createDatabase } from './db/index.js';
 import { connectionManager } from './ws/connection-manager.js';
 import { getStorageService } from './services/storage.service.js';
+import { CallService } from './services/call.service.js';
+import { QueueService } from './services/queue.service.js';
+import { BlockService } from './services/block.service.js';
+import { FcmService } from './services/fcm.service.js';
 
 async function main() {
   const db = createDatabase();
-  const app = buildApp({ db, connectionManager });
+  const queueService = new QueueService(db);
+  const blockService = new BlockService(db);
+  const fcmService = new FcmService(db);
+  const callService = new CallService(db, queueService, blockService, fcmService, connectionManager);
+
+  const app = buildApp({ db, connectionManager, queueService, blockService, fcmService, callService });
 
   const port = Number(process.env.PORT) || config.PORT;
   const host = config.HOST;
@@ -37,6 +46,10 @@ async function main() {
     console.log(`\n[Voxora Backend] Received ${signal}. Commencing graceful shutdown...`);
 
     try {
+      // 0. End all active calls cleanly with clear reason
+      console.log('[Voxora Backend] Ending active calls fail-safe...');
+      callService.closeAll('failed');
+
       // 1. Close WebSockets with code 1012 ("Service Restart") to notify mobile clients
       console.log('[Voxora Backend] Closing active WebSocket sessions (code 1012 - Service Restart)...');
       connectionManager.closeAll(1012, 'Server restarting');

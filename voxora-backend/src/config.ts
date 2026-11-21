@@ -49,6 +49,15 @@ const envSchema = z.object({
   WS_MAX_PRESENCE_SUBSCRIPTIONS: z.coerce.number().default(20),
   WS_AUTH_TIMEOUT_MS: z.coerce.number().default(5000), // 5 seconds
   WS_HEARTBEAT_INTERVAL_MS: z.coerce.number().default(25000), // 25 seconds (comfortably under Render's 55s proxy idle timeout)
+  CF_TURN_KEY_ID: z.string().optional(),
+  CF_TURN_API_TOKEN: z.string().optional(),
+  CALL_RING_TIMEOUT_MS: z.coerce.number().default(45000), // 45 seconds ring timeout
+  CALL_MAX_DURATION_MS: z.coerce.number().default(14400000), // 4 hours maximum call duration
+  CALL_STALE_CLEANUP_INTERVAL_MS: z.coerce.number().default(60000), // 1 minute cleanup interval
+  CALL_INVITE_RATE_LIMIT_CALLER: z.coerce.number().default(6), // 6 per minute per caller
+  CALL_INVITE_RATE_LIMIT_CALLEE: z.coerce.number().default(3), // 3 per minute to the same callee
+  CALL_SIGNAL_RATE_LIMIT: z.coerce.number().default(120), // 120 signals per minute per call
+  CALL_ICE_SERVERS_DAILY_CAP: z.coerce.number().default(100), // 100 requests per day per account
 });
 
 function validateEnvironment(): z.infer<typeof envSchema> {

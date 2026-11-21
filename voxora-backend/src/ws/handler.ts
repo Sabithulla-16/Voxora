@@ -7,6 +7,7 @@ import { IFcmService } from '../services/fcm.service.js';
 import { IDatabase, MessageQueueRow } from '../db/index.js';
 import { config } from '../config.js';
 import { ConnectionManager, WebSocketContext } from './connection-manager.js';
+import { CallService } from '../services/call.service.js';
 import {
   ConnectionAuthenticateSchema,
   MessageSendSchema,
@@ -17,6 +18,13 @@ import {
   TypingStopSchema,
   PresenceSubscribeSchema,
   PresenceUnsubscribeSchema,
+  CallInviteSchema,
+  CallAcceptSchema,
+  CallDeclineSchema,
+  CallCancelSchema,
+  CallEndSchema,
+  CallSignalSchema,
+  CallStateSchema,
   QueueItemPayload,
 } from '../protocol/index.js';
 
@@ -75,12 +83,19 @@ export async function canViewPresence(
 function formatQueueItems(rows: MessageQueueRow[]): QueueItemPayload[] {
   return rows.map((r) => {
     let receiptType: 'read' | 'delivered' | undefined;
+    let callEvent: any = undefined;
     if (r.kind === 'receipt') {
       try {
         const parsed = JSON.parse(r.ciphertext);
         receiptType = parsed.type === 'message.read' ? 'read' : 'delivered';
       } catch {
         receiptType = 'delivered';
+      }
+    } else if (r.kind === 'call_event') {
+      try {
+        callEvent = JSON.parse(r.ciphertext);
+      } catch {
+        // Leave undefined
       }
     }
     return {
@@ -92,6 +107,7 @@ function formatQueueItems(rows: MessageQueueRow[]): QueueItemPayload[] {
       recipient: r.recipient_number,
       ciphertext: r.ciphertext,
       receiptType,
+      callEvent,
       createdAt: r.created_at.toISOString(),
     };
   });
@@ -104,7 +120,8 @@ export class WebSocketHandler {
     private blockService: BlockService,
     private fcmService: IFcmService,
     private db: IDatabase,
-    private connectionManager: ConnectionManager
+    private connectionManager: ConnectionManager,
+    private callService?: CallService
   ) {
     this.setupPresenceHooks();
   }
@@ -112,6 +129,8 @@ export class WebSocketHandler {
   private setupPresenceHooks(): void {
     // When a user's first socket connects
     this.connectionManager.onUserOnline = async (userNumber: string) => {
+      this.callService?.onUserConnected(userNumber);
+
       const subscribers = this.connectionManager.getSubscribers(userNumber);
       if (subscribers.length === 0) return;
 
@@ -256,11 +275,14 @@ export class WebSocketHandler {
             }
           }
 
+          // Reply authenticated confirmation first before registering hooks
+          socket.send(JSON.stringify({ type: 'connection.authenticated' }));
+
           this.connectionManager.register(userNumber, ctx);
           console.log('[WS Handler] WebSocket authenticated successfully');
 
-          // Reply authenticated confirmation
-          socket.send(JSON.stringify({ type: 'connection.authenticated' }));
+          // Deliver any pending incoming calls for this user
+          this.callService?.onUserConnected(userNumber);
 
           // Automatically sync pending offline queue on connection
           const pending = await this.queueService.fetchPending(userNumber);
@@ -426,6 +448,91 @@ export class WebSocketHandler {
       }
 
       // -------------------------------------------------------------
+      // Call Signaling Operations (Rate limited per call & caller)
+      // Ephemeral, never stored, never logs SDP, tokens, or ICE candidates
+      // -------------------------------------------------------------
+      if (data.type.startsWith('call.')) {
+        if (data.type === 'call.invite') {
+          const parseResult = CallInviteSchema.safeParse(data);
+          if (!parseResult.success) {
+            socket.send(
+              JSON.stringify({
+                type: 'call.failed',
+                callId: typeof data.callId === 'string' ? data.callId : 'unknown',
+                reason: parseResult.error.errors[0]?.message || 'Validation failed',
+              })
+            );
+            return;
+          }
+          await this.callService?.handleInvite(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.accept') {
+          const parseResult = CallAcceptSchema.safeParse(data);
+          if (!parseResult.success) {
+            return;
+          }
+          await this.callService?.handleAccept(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.decline') {
+          const parseResult = CallDeclineSchema.safeParse(data);
+          if (!parseResult.success) {
+            return;
+          }
+          await this.callService?.handleDecline(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.cancel') {
+          const parseResult = CallCancelSchema.safeParse(data);
+          if (!parseResult.success) {
+            return;
+          }
+          await this.callService?.handleCancel(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.end') {
+          const parseResult = CallEndSchema.safeParse(data);
+          if (!parseResult.success) {
+            return;
+          }
+          await this.callService?.handleEnd(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.signal') {
+          const parseResult = CallSignalSchema.safeParse(data);
+          if (!parseResult.success) {
+            socket.send(
+              JSON.stringify({
+                type: 'call.failed',
+                callId: typeof data.callId === 'string' ? data.callId : 'unknown',
+                reason: parseResult.error.errors[0]?.message || 'Validation failed',
+              })
+            );
+            return;
+          }
+          await this.callService?.handleSignal(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        if (data.type === 'call.state') {
+          const parseResult = CallStateSchema.safeParse(data);
+          if (!parseResult.success) {
+            return;
+          }
+          await this.callService?.handleState(userNumber, parseResult.data, socket);
+          return;
+        }
+
+        return;
+      }
+
+      // -------------------------------------------------------------
       // Message & Queue Operations (Rate limited: 30 messages / 10s)
       // -------------------------------------------------------------
       if (!this.connectionManager.checkRateLimit(ctx)) {
@@ -572,6 +679,7 @@ export class WebSocketHandler {
     const cleanup = () => {
       clearTimeout(authTimer);
       if (ctx && userNumber) {
+        this.callService?.onSocketClosed(userNumber, socket);
         this.connectionManager.unregister(userNumber, ctx);
       }
     };

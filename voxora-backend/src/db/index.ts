@@ -35,7 +35,7 @@ export interface RefreshTokenRow {
 export interface MessageQueueRow {
   id: string;
   message_id: string;
-  kind: 'message' | 'receipt';
+  kind: 'message' | 'receipt' | 'call_event';
   sender_number: string;
   recipient_number: string;
   ciphertext: string;
@@ -46,7 +46,7 @@ export interface MessageQueueRow {
 
 export interface EnqueueMessageRow {
   message_id: string;
-  kind: 'message' | 'receipt';
+  kind: 'message' | 'receipt' | 'call_event';
   sender_number: string;
   recipient_number: string;
   ciphertext: string;

@@ -4,7 +4,7 @@ import { config } from '../config.js';
 
 export interface EnqueueParams {
   messageId: string;
-  kind: 'message' | 'receipt';
+  kind: 'message' | 'receipt' | 'call_event';
   senderNumber: string;
   recipientNumber: string;
   ciphertext: string;

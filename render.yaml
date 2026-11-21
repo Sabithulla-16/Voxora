@@ -38,3 +38,7 @@ services:
         sync: false
       - key: ENABLE_FCM_PUSH
         value: "false"
+      - key: CF_TURN_KEY_ID
+        sync: false
+      - key: CF_TURN_API_TOKEN
+        sync: false

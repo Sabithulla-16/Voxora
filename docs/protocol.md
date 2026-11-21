@@ -469,3 +469,301 @@ Blocks are managed via authenticated REST endpoints and synchronized to client d
   - If target is unregistered, retired, or undiscoverable:
     Returns `{ "exists": false }`.
   - Identical JSON shape prevents timing and enumeration leaks.
+
+---
+
+## 8. WebRTC Call Signaling & Cloudflare Realtime TURN
+
+### 8.1 Architectural Principles
+1. **Peer-to-Peer Media**: Media (audio and video) is transmitted directly peer-to-peer using WebRTC with SRTP/DTLS encryption. The server **never** touches, decrypts, transcodes, or relays media streams.
+2. **Ephemeral In-Memory State**: Active call states are stored solely in memory for the duration of the call. Call logs and history remain exclusively on user devices.
+3. **Strict Privacy & Secret Protection**: SDP descriptions, ICE candidates, Cloudflare TURN credentials, and authentication tokens are strictly scrubbed from server logs.
+4. **Render Free-Tier Resilience**: If the backend process restarts or sleeps, all active in-memory calls terminate immediately with a clear reason (`failed` / server restart). No call remains ringing indefinitely.
+
+### 8.2 Call State Machine
+```
+[Client sends call.invite]
+          │
+          ▼
+     ( ringing ) ───[Ring Timeout (45s)]───► ( ended: 'missed' / 'unavailable' )
+          │
+          ├───► [Callee accepts] ──────────► ( accepted ) ───[End/Hangup]───► ( ended: 'ended' )
+          │
+          ├───► [Callee declines] ─────────► ( ended: 'declined' )
+          │
+          ├───► [Caller cancels] ──────────► ( ended: 'cancelled' )
+          │
+          └───► [Callee Busy] ─────────────► ( ended: 'busy' / 'missed' )
+```
+
+- **States**: `ringing` -> `accepted` -> `ended`
+- **End Reasons**: `declined`, `busy`, `missed`, `cancelled`, `failed`, `ended`, `unavailable`, `blocked_silent`, `answered_elsewhere`.
+- **Safeguards**:
+  - **Ring Timeout**: 45 seconds. Transitions to `missed` if callee was reached, or `unavailable` if recipient could not be contacted.
+  - **Single Active Call**: A user can participate in at most one call at a time. A second incoming invite receives `busy` (or `missed` if the callee hides online presence). The busy callee is not disturbed, but an offline `call_event` is recorded.
+  - **Duration Limit**: Calls are capped at a maximum of 4 hours. A background task cleans up stale calls every 60 seconds.
+  - **Multi-Socket Handling**: If a callee has multiple active WebSocket sessions, all devices ring simultaneously. When one socket accepts, the other sockets receive `call.cancelled` with reason `answered_elsewhere`.
+
+### 8.3 WebSocket Protocol Events
+
+#### 8.3.1 Client -> Server Events
+
+##### `call.invite`
+Initiates a new voice or video call.
+- Rate limit: Max 6 invites per minute per caller, max 3 invites per minute to the same callee.
+- Deduplication: `callId` must be a unique client UUID.
+```json
+{
+  "type": "call.invite",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "to": "+91 8400 126789",
+  "kind": "voice"
+}
+```
+
+##### `call.accept`
+Accepted by the callee while in `ringing` state.
+```json
+{
+  "type": "call.accept",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.decline`
+Declined by the callee while in `ringing` state.
+```json
+{
+  "type": "call.decline",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.cancel`
+Cancelled by the caller while in `ringing` state.
+```json
+{
+  "type": "call.cancel",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.end`
+Terminates an ongoing call (sent by caller or callee in `ringing` or `accepted` state).
+```json
+{
+  "type": "call.end",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.signal`
+Relays WebRTC session descriptions (offer/answer) and ICE candidates between participants.
+- Opaque to the server. Size capped at 16 KB (16,384 bytes).
+- Rate limit: 120 signals per minute per call.
+```json
+{
+  "type": "call.signal",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "signalType": "offer",
+  "payload": {
+    "type": "offer",
+    "sdp": "v=0\r\no=- 42000 2 IN IP4 127.0.0.1..."
+  }
+}
+```
+
+##### `call.state`
+Optional telemetry hints (e.g., microphone mute or camera off).
+```json
+{
+  "type": "call.state",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "state": {
+    "isMuted": true,
+    "isVideoEnabled": false
+  }
+}
+```
+
+---
+
+#### 8.3.2 Server -> Client Events
+
+##### `call.incoming`
+Sent to the callee when a call invitation arrives.
+```json
+{
+  "type": "call.incoming",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "from": "+91 8400 123456",
+  "kind": "voice",
+  "createdAt": "2026-11-21T14:30:00.000Z"
+}
+```
+
+##### `call.ringing`
+Sent to the caller once the callee's device is reached via an open WebSocket or high-priority FCM push.
+```json
+{
+  "type": "call.ringing",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.accepted`
+Sent to caller and the accepting socket when the call is answered.
+```json
+{
+  "type": "call.accepted",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+}
+```
+
+##### `call.declined`
+Sent to caller and callee when a call is declined.
+```json
+{
+  "type": "call.declined",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "reason": "declined"
+}
+```
+
+##### `call.cancelled`
+Sent when a call is cancelled by caller, or sent to secondary devices when answered elsewhere.
+```json
+{
+  "type": "call.cancelled",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "reason": "cancelled"
+}
+```
+*(On secondary device answering elsewhere: `{ "type": "call.cancelled", "callId": "...", "reason": "answered_elsewhere" }`)*
+
+##### `call.ended`
+Sent when a call terminates.
+```json
+{
+  "type": "call.ended",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "reason": "ended"
+}
+```
+
+##### `call.signal`
+Relayed WebRTC signaling message received from peer.
+```json
+{
+  "type": "call.signal",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "from": "+91 8400 123456",
+  "signalType": "answer",
+  "payload": {
+    "type": "answer",
+    "sdp": "v=0\r\no=- 42001 2 IN IP4 127.0.0.1..."
+  }
+}
+```
+
+##### `call.failed`
+Sent when an action is rejected.
+```json
+{
+  "type": "call.failed",
+  "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+  "reason": "forbidden"
+}
+```
+
+---
+
+### 8.4 Offline Notifications & Queue Sync
+1. **FCM Incoming Call Wake**:
+   - If the callee has no active WebSocket connection, the server sends a high-priority FCM data push:
+     ```json
+     {
+       "data": {
+         "type": "incoming_call",
+         "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc"
+       }
+     }
+     ```
+   - Zero sender information (no caller number, no caller name) and no collapse key. Never throttled.
+   - When the client wakes and connects via `/v1/ws`, `call.incoming` is delivered immediately.
+2. **Missed Call Records in `message_queue`**:
+   - If a call times out or is cancelled while the callee was **offline**, the server writes a `call_event` row into `message_queue` with a 24-hour expiration:
+     ```json
+     {
+       "id": "e4b2d56a-1111-2222-3333-444455556666",
+       "messageId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+       "kind": "call_event",
+       "sender": "+91 8400 123456",
+       "from": "+91 8400 123456",
+       "recipient": "+91 8400 126789",
+       "ciphertext": "{\"callId\":\"c8a49c95-3210-40e1-bbcb-1f33f6789abc\",\"from\":\"+91 8400 123456\",\"kind\":\"voice\",\"outcome\":\"missed\",\"timestamp\":\"2026-11-21T14:30:45.000Z\"}",
+       "callEvent": {
+         "callId": "c8a49c95-3210-40e1-bbcb-1f33f6789abc",
+         "from": "+91 8400 123456",
+         "kind": "voice",
+         "outcome": "missed",
+         "timestamp": "2026-11-21T14:30:45.000Z"
+       },
+       "createdAt": "2026-11-21T14:30:45.000Z"
+     }
+     ```
+   - The recipient device syncs this record upon reconnecting via `queue.sync`.
+
+---
+
+### 8.5 Cloudflare Realtime TURN Credentials (`GET /v1/calls/ice-servers`)
+Provides client devices with time-limited TURN/STUN credentials to traverse symmetric NATs and firewalls.
+
+- **Endpoint**: `GET /v1/calls/ice-servers`
+- **Authentication**: Bearer access token required (`Authorization: Bearer <accessToken>`).
+- **Rate Limit**: 30 requests per minute per IP, with a strict per-account daily cap (default 100 requests/day).
+- **Upstream Service**: Cloudflare Realtime TURN API:
+  - `POST https://rtc.live.cloudflare.com/v1/turn/keys/${CF_TURN_KEY_ID}/credentials/generate-ice-servers`
+  - Authorization: `Bearer ${CF_TURN_API_TOKEN}`
+  - Requested TTL: 7,200 seconds (2 hours)
+- **In-Memory Caching**: Returned credentials are cached in memory for 10 minutes and shared across authorized requests.
+- **Graceful Fallback**: If Cloudflare TURN is unreachable or not configured, the endpoint returns public STUN servers with `limitedConnectivity: true`:
+  ```json
+  {
+    "iceServers": [
+      {
+        "urls": [
+          "stun:stun.cloudflare.com:3478",
+          "stun:stun.l.google.com:19302"
+        ]
+      }
+    ],
+    "limitedConnectivity": true
+  }
+  ```
+- **Success Response (`200 OK`)**:
+  ```json
+  {
+    "iceServers": [
+      {
+        "urls": [
+          "stun:stun.cloudflare.com:3478"
+        ]
+      },
+      {
+        "urls": [
+          "turn:turn.cloudflare.com:3478?transport=udp",
+          "turn:turn.cloudflare.com:443?transport=udp",
+          "turn:turn.cloudflare.com:3478?transport=tcp",
+          "turn:turn.cloudflare.com:80?transport=tcp",
+          "turns:turn.cloudflare.com:5349?transport=tcp",
+          "turns:turn.cloudflare.com:443?transport=tcp"
+        ],
+        "username": "...",
+        "credential": "..."
+      }
+    ],
+    "limitedConnectivity": false
+  }
+  ```
+

@@ -21,8 +21,11 @@ import { createPrivacyRoutes } from './routes/privacy.js';
 import { createProfileRoutes } from './routes/profile.js';
 import { createMediaRoutes } from './routes/media.js';
 import { transcribeRoutes } from './routes/transcribe.js';
+import { createCallsRoutes } from './routes/calls.js';
 import { createWebSocketRoutes } from './routes/ws.js';
 import { MediaCleanupService } from './services/mediaCleanup.service.js';
+import { CallService } from './services/call.service.js';
+import { ITurnService, turnService as defaultTurnService } from './services/turn.service.js';
 import { config } from './config.js';
 
 export interface AppOptions {
@@ -33,6 +36,8 @@ export interface AppOptions {
   blockService?: BlockService;
   connectionManager?: ConnectionManager;
   fcmService?: FcmService;
+  callService?: CallService;
+  turnService?: ITurnService;
   enableRateLimit?: boolean;
   startCleanupJob?: boolean;
 }
@@ -64,6 +69,9 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const blockService = options.blockService ?? new BlockService(db);
   const connManager = options.connectionManager ?? defaultConnectionManager;
   const fcm = options.fcmService ?? new FcmService(db);
+  const callService =
+    options.callService ?? new CallService(db, queueService, blockService, fcm, connManager);
+  const turn = options.turnService ?? defaultTurnService;
 
   const wsHandler = new WebSocketHandler(
     authService,
@@ -71,7 +79,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     blockService,
     fcm,
     db,
-    connManager
+    connManager,
+    callService
   );
 
   // Background cleanup job for expired queue items and reservations
@@ -87,6 +96,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     app.addHook('onClose', async () => {
       cleanup.stop();
       mediaCleanup.stop();
+      callService.closeAll('failed');
     });
   }
 
@@ -117,6 +127,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.register(createProfileRoutes(numberService, authService));
   app.register(createMediaRoutes(authService, db));
   app.register(transcribeRoutes);
+  app.register(createCallsRoutes(turn, authService));
 
   // Register WebSocket route (/v1/ws)
   app.register(createWebSocketRoutes(wsHandler));

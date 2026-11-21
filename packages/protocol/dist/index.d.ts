@@ -112,6 +112,100 @@ export declare const PresenceUnsubscribeSchema: z.ZodObject<{
     number: string;
     type: "presence.unsubscribe";
 }>;
+export declare const CallInviteSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.invite">;
+    callId: z.ZodString;
+    to: z.ZodString;
+    kind: z.ZodEnum<["voice", "video"]>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.invite";
+    to: string;
+    callId: string;
+    kind: "voice" | "video";
+}, {
+    type: "call.invite";
+    to: string;
+    callId: string;
+    kind: "voice" | "video";
+}>;
+export declare const CallAcceptSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.accept">;
+    callId: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    type: "call.accept";
+    callId: string;
+}, {
+    type: "call.accept";
+    callId: string;
+}>;
+export declare const CallDeclineSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.decline">;
+    callId: z.ZodString;
+    reason: z.ZodOptional<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.decline";
+    callId: string;
+    reason?: string | undefined;
+}, {
+    type: "call.decline";
+    callId: string;
+    reason?: string | undefined;
+}>;
+export declare const CallCancelSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.cancel">;
+    callId: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    type: "call.cancel";
+    callId: string;
+}, {
+    type: "call.cancel";
+    callId: string;
+}>;
+export declare const CallEndSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.end">;
+    callId: z.ZodString;
+    reason: z.ZodOptional<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.end";
+    callId: string;
+    reason?: string | undefined;
+}, {
+    type: "call.end";
+    callId: string;
+    reason?: string | undefined;
+}>;
+export declare const CallSignalSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, "passthrough", z.ZodTypeAny, z.objectOutputType<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, z.ZodTypeAny, "passthrough">, z.objectInputType<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, z.ZodTypeAny, "passthrough">>;
+export declare const CallStateSchema: z.ZodObject<{
+    type: z.ZodLiteral<"call.state">;
+    callId: z.ZodString;
+    state: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.state";
+    callId: string;
+    state: Record<string, unknown>;
+}, {
+    type: "call.state";
+    callId: string;
+    state: Record<string, unknown>;
+}>;
 export declare const ClientEventSchema: z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
     type: z.ZodLiteral<"connection.authenticate">;
     accessToken: z.ZodString;
@@ -211,6 +305,93 @@ export declare const ClientEventSchema: z.ZodDiscriminatedUnion<"type", [z.ZodOb
 }, {
     number: string;
     type: "presence.unsubscribe";
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.invite">;
+    callId: z.ZodString;
+    to: z.ZodString;
+    kind: z.ZodEnum<["voice", "video"]>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.invite";
+    to: string;
+    callId: string;
+    kind: "voice" | "video";
+}, {
+    type: "call.invite";
+    to: string;
+    callId: string;
+    kind: "voice" | "video";
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.accept">;
+    callId: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    type: "call.accept";
+    callId: string;
+}, {
+    type: "call.accept";
+    callId: string;
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.decline">;
+    callId: z.ZodString;
+    reason: z.ZodOptional<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.decline";
+    callId: string;
+    reason?: string | undefined;
+}, {
+    type: "call.decline";
+    callId: string;
+    reason?: string | undefined;
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.cancel">;
+    callId: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    type: "call.cancel";
+    callId: string;
+}, {
+    type: "call.cancel";
+    callId: string;
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.end">;
+    callId: z.ZodString;
+    reason: z.ZodOptional<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.end";
+    callId: string;
+    reason?: string | undefined;
+}, {
+    type: "call.end";
+    callId: string;
+    reason?: string | undefined;
+}>, z.ZodObject<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, "passthrough", z.ZodTypeAny, z.objectOutputType<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, z.ZodTypeAny, "passthrough">, z.objectInputType<{
+    type: z.ZodLiteral<"call.signal">;
+    callId: z.ZodString;
+    signalType: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    signal: z.ZodOptional<z.ZodEnum<["offer", "answer", "candidate"]>>;
+    payload: z.ZodEffects<z.ZodUnknown, unknown, unknown>;
+}, z.ZodTypeAny, "passthrough">>, z.ZodObject<{
+    type: z.ZodLiteral<"call.state">;
+    callId: z.ZodString;
+    state: z.ZodRecord<z.ZodString, z.ZodUnknown>;
+}, "strip", z.ZodTypeAny, {
+    type: "call.state";
+    callId: string;
+    state: Record<string, unknown>;
+}, {
+    type: "call.state";
+    callId: string;
+    state: Record<string, unknown>;
 }>]>;
 export type ConnectionAuthenticate = z.infer<typeof ConnectionAuthenticateSchema>;
 export type MessageSend = z.infer<typeof MessageSendSchema>;
@@ -222,6 +403,13 @@ export type TypingStart = z.infer<typeof TypingStartSchema>;
 export type TypingStop = z.infer<typeof TypingStopSchema>;
 export type PresenceSubscribe = z.infer<typeof PresenceSubscribeSchema>;
 export type PresenceUnsubscribe = z.infer<typeof PresenceUnsubscribeSchema>;
+export type CallInvite = z.infer<typeof CallInviteSchema>;
+export type CallAccept = z.infer<typeof CallAcceptSchema>;
+export type CallDecline = z.infer<typeof CallDeclineSchema>;
+export type CallCancel = z.infer<typeof CallCancelSchema>;
+export type CallEnd = z.infer<typeof CallEndSchema>;
+export type CallSignal = z.infer<typeof CallSignalSchema>;
+export type CallState = z.infer<typeof CallStateSchema>;
 export type ClientEvent = z.infer<typeof ClientEventSchema>;
 export interface ConnectionAuthenticatedEvent {
     type: 'connection.authenticated';
@@ -252,15 +440,23 @@ export interface ReceiptReadEvent {
     messageId: string;
     by: string;
 }
+export interface CallEventData {
+    callId: string;
+    from: string;
+    kind: 'voice' | 'video';
+    outcome: string;
+    timestamp: string;
+}
 export interface QueueItemPayload {
     id: string;
     messageId: string;
-    kind: 'message' | 'receipt';
+    kind: 'message' | 'receipt' | 'call_event';
     sender: string;
     from?: string;
     recipient: string;
     ciphertext: string;
     receiptType?: 'delivered' | 'read';
+    callEvent?: CallEventData;
     createdAt: string;
 }
 export interface QueueItemsEvent {
@@ -294,5 +490,55 @@ export interface PresenceErrorEvent {
     type: 'presence.error';
     reason: string;
 }
-export type ServerEvent = ConnectionAuthenticatedEvent | MessageAcceptedEvent | MessageFailedEvent | MessageReceivedEvent | ReceiptDeliveredEvent | ReceiptReadEvent | QueueItemsEvent | TypingStartEvent | TypingStopEvent | PresenceStateEvent | PresenceOnlineEvent | PresenceOfflineEvent | PresenceErrorEvent;
+export interface CallIncomingEvent {
+    type: 'call.incoming';
+    callId: string;
+    from: string;
+    kind: 'voice' | 'video';
+    createdAt: string;
+}
+export interface CallRingingEvent {
+    type: 'call.ringing';
+    callId: string;
+}
+export interface CallAcceptedEvent {
+    type: 'call.accepted';
+    callId: string;
+    reason?: string;
+}
+export interface CallDeclinedEvent {
+    type: 'call.declined';
+    callId: string;
+    reason?: string;
+}
+export interface CallCancelledEvent {
+    type: 'call.cancelled';
+    callId: string;
+    reason?: string;
+}
+export interface CallEndedEvent {
+    type: 'call.ended';
+    callId: string;
+    reason: string;
+}
+export interface CallSignalEvent {
+    type: 'call.signal';
+    callId: string;
+    from: string;
+    signalType: 'offer' | 'answer' | 'candidate';
+    signal?: 'offer' | 'answer' | 'candidate';
+    payload: unknown;
+}
+export interface CallStateRelayEvent {
+    type: 'call.state';
+    callId: string;
+    from: string;
+    state: Record<string, unknown>;
+}
+export interface CallFailedEvent {
+    type: 'call.failed';
+    callId: string;
+    reason: string;
+}
+export type ServerEvent = ConnectionAuthenticatedEvent | MessageAcceptedEvent | MessageFailedEvent | MessageReceivedEvent | ReceiptDeliveredEvent | ReceiptReadEvent | QueueItemsEvent | TypingStartEvent | TypingStopEvent | PresenceStateEvent | PresenceOnlineEvent | PresenceOfflineEvent | PresenceErrorEvent | CallIncomingEvent | CallRingingEvent | CallAcceptedEvent | CallDeclinedEvent | CallCancelledEvent | CallEndedEvent | CallSignalEvent | CallStateRelayEvent | CallFailedEvent;
 //# sourceMappingURL=index.d.ts.map

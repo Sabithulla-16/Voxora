@@ -57,6 +57,53 @@ export const PresenceUnsubscribeSchema = z.object({
     type: z.literal('presence.unsubscribe'),
     number: VoxNumberSchema,
 });
+// ==============================================================================
+// Client -> Server Call Signaling Schemas
+// ==============================================================================
+export const CallInviteSchema = z.object({
+    type: z.literal('call.invite'),
+    callId: z.string().min(1, 'callId is required').max(128),
+    to: VoxNumberSchema,
+    kind: z.enum(['voice', 'video']),
+});
+export const CallAcceptSchema = z.object({
+    type: z.literal('call.accept'),
+    callId: z.string().min(1, 'callId is required').max(128),
+});
+export const CallDeclineSchema = z.object({
+    type: z.literal('call.decline'),
+    callId: z.string().min(1, 'callId is required').max(128),
+    reason: z.string().optional(),
+});
+export const CallCancelSchema = z.object({
+    type: z.literal('call.cancel'),
+    callId: z.string().min(1, 'callId is required').max(128),
+});
+export const CallEndSchema = z.object({
+    type: z.literal('call.end'),
+    callId: z.string().min(1, 'callId is required').max(128),
+    reason: z.string().optional(),
+});
+export const CallSignalSchema = z.object({
+    type: z.literal('call.signal'),
+    callId: z.string().min(1, 'callId is required').max(128),
+    signalType: z.enum(['offer', 'answer', 'candidate']).optional(),
+    signal: z.enum(['offer', 'answer', 'candidate']).optional(),
+    payload: z.unknown().refine((val) => {
+        try {
+            const str = typeof val === 'string' ? val : JSON.stringify(val);
+            return new TextEncoder().encode(str).length <= 16384;
+        }
+        catch {
+            return false;
+        }
+    }, 'signal_payload_too_large'),
+}).passthrough();
+export const CallStateSchema = z.object({
+    type: z.literal('call.state'),
+    callId: z.string().min(1, 'callId is required').max(128),
+    state: z.record(z.unknown()),
+});
 export const ClientEventSchema = z.discriminatedUnion('type', [
     ConnectionAuthenticateSchema,
     MessageSendSchema,
@@ -68,4 +115,11 @@ export const ClientEventSchema = z.discriminatedUnion('type', [
     TypingStopSchema,
     PresenceSubscribeSchema,
     PresenceUnsubscribeSchema,
+    CallInviteSchema,
+    CallAcceptSchema,
+    CallDeclineSchema,
+    CallCancelSchema,
+    CallEndSchema,
+    CallSignalSchema,
+    CallStateSchema,
 ]);
