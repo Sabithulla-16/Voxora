@@ -3,8 +3,9 @@ import { Animated, View, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme';
 import { AppText } from '../AppText';
-import { wsClient } from '../../services/websocket/client';
+import { wsClient, WebSocketState } from '../../services/websocket/client';
 import { serverHealth } from '../../services/api/serverHealth';
+import { accountScope } from '../../services/accounts/accountScope';
 
 export const OfflineBanner: React.FC = () => {
   const { colors, isDark } = useTheme();
@@ -12,24 +13,33 @@ export const OfflineBanner: React.FC = () => {
   const slideAnim = useRef(new Animated.Value(-50)).current;
 
   useEffect(() => {
+    const updateBannerStatus = (wsState?: WebSocketState) => {
+      const ws = wsState ?? wsClient.getState();
+      const health = serverHealth.getState();
+      const hasAccount = !!accountScope.getActiveScope();
+
+      if (ws === 'connected' || ws === 'authenticated') {
+        setStatus('online');
+      } else if (ws === 'connecting' || health.isWaking) {
+        setStatus('connecting');
+      } else if (hasAccount) {
+        setStatus('offline');
+      } else {
+        setStatus('online');
+      }
+    };
+
+    // Initial state check
+    updateBannerStatus();
+
     // Listen to WebSocket state
     const unsubWs = wsClient.onStateChange((state) => {
-      if (state === 'connected') {
-        setStatus('online');
-      } else if (state === 'connecting') {
-        setStatus('connecting');
-      } else {
-        setStatus('offline');
-      }
+      updateBannerStatus(state);
     });
 
     // Listen to server health state
-    const unsubHealth = serverHealth.subscribe((health) => {
-      if (health.status === 'error') {
-        setStatus('offline');
-      } else if (health.isWaking) {
-        setStatus('connecting');
-      }
+    const unsubHealth = serverHealth.subscribe(() => {
+      updateBannerStatus();
     });
 
     return () => {
