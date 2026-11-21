@@ -141,7 +141,7 @@ export class ConnectionManager {
     return Array.from(set).filter((ctx) => ctx.socket.readyState === WebSocket.OPEN);
   }
 
-  private getSockets(userNumber: string): Set<WebSocketContext> | undefined {
+  public getSockets(userNumber: string): Set<WebSocketContext> | undefined {
     const direct = this.connections.get(userNumber);
     if (direct && direct.size > 0) return direct;
 

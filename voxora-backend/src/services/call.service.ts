@@ -245,14 +245,10 @@ export class CallService {
 
     // 5. Check if caller is already in an active call
     if (this.isUserInCall(callerNumber)) {
-      socket.send(
-        JSON.stringify({
-          type: 'call.failed',
-          callId,
-          reason: 'caller_already_in_call',
-        })
-      );
-      return;
+      const oldCallId = this.userActiveCalls.get(normalizeNumber(callerNumber));
+      if (oldCallId) {
+        this.endCall(oldCallId, 'ended');
+      }
     }
 
     // 6. Block check: Blocked either way
@@ -839,7 +835,17 @@ export class CallService {
     if (!call || call.state === 'ended') return;
 
     // Check if user still has any remaining open sockets
-    if (this.connectionManager.isOnline(userNumber)) return;
+    const sockets = this.connectionManager.getSockets(userNumber);
+    let hasOtherAliveSocket = false;
+    if (sockets) {
+      for (const ctx of sockets) {
+        if (ctx.socket !== socket && ctx.socket.readyState === WebSocket.OPEN) {
+          hasOtherAliveSocket = true;
+          break;
+        }
+      }
+    }
+    if (hasOtherAliveSocket) return;
 
     // User is completely offline now
     if (call.state === 'ringing') {
