@@ -1597,8 +1597,8 @@ export default function IndividualChatScreen() {
           const result = await securityService.withSystemPicker(() =>
             ImagePicker.launchImageLibraryAsync({
               mediaTypes: ['images'],
-              allowsMultipleSelection: true,
-              selectionLimit: 10,
+              allowsMultipleSelection: false,
+              allowsEditing: false,
               quality: 0.7,
               base64: true,
             })
