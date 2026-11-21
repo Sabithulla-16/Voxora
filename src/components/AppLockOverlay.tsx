@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 import { VoxoraLogo } from './VoxoraLogo';
+import { hapticFeedback } from '../services/haptics';
 import { securityService } from '../services/security/securityService';
 import { settingsRepository } from '../database/repositories/settingsRepository';
 
@@ -73,6 +74,7 @@ export function AppLockOverlay() {
   const handleKeyPress = useCallback(
     async (digit: string) => {
       if (isVerifying || pin.length >= PIN_LENGTH) return;
+      hapticFeedback.typing();
 
       const nextPin = pin + digit;
       setPin(nextPin);
@@ -83,10 +85,12 @@ export function AppLockOverlay() {
         try {
           const isValid = await securityService.verifyPin(nextPin);
           if (isValid) {
+            hapticFeedback.navigation();
             setPin('');
             setErrorMessage(null);
             securityService.unlock();
           } else {
+            hapticFeedback.impact();
             triggerShake();
             setErrorMessage('Incorrect passcode. Please try again.');
             setTimeout(() => {
@@ -107,6 +111,7 @@ export function AppLockOverlay() {
 
   const handleBackspace = useCallback(() => {
     if (isVerifying || pin.length === 0) return;
+    hapticFeedback.typing();
     setPin((prev) => prev.slice(0, -1));
     setErrorMessage(null);
   }, [isVerifying, pin.length]);

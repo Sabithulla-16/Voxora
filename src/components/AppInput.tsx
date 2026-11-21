@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { hapticFeedback } from '../services/haptics';
 
 export interface AppInputProps extends TextInputProps {
   label?: string;
@@ -91,6 +92,10 @@ export const AppInput: React.FC<AppInputProps> = ({
             onBlur?.(e);
           }}
           {...props}
+          onChangeText={(text) => {
+            hapticFeedback.typing();
+            props.onChangeText?.(text);
+          }}
         />
 
         {rightIcon ? (

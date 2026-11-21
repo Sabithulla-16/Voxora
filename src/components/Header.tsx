@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { hapticFeedback } from '../services/haptics';
 
 export interface HeaderProps {
   title: string;
@@ -30,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   const router = useRouter();
 
   const handleBack = () => {
+    hapticFeedback.navigation();
     if (onBack) {
       onBack();
     } else if (router.canGoBack()) {

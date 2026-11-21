@@ -13,6 +13,7 @@ import { Message } from '../types/message';
 import { voicePlayer, VoicePlayerState } from '../services/audio/voicePlayer';
 import { formatAudioDuration, resampleWaveform, WAVEFORM_BARS_COUNT } from '../services/audio/waveformUtils';
 import { mediaTransport } from '../services/media/mediaTransport';
+import { useTheme } from '../theme';
 
 interface VoiceMessageBubbleProps {
   message: Message;
@@ -112,19 +113,59 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({
   const isFailed = attachment.status === 'upload_failed';
   const isExpired = attachment.status === 'expired';
 
-  // Colors per Stitch Screen 28 spec
-  const bubbleBg = isOutgoing ? '#E58B6D' : '#1E2026';
-  const bubbleBorder = isOutgoing ? 'transparent' : 'rgba(255, 255, 255, 0.05)';
-  const playBtnBg = isOutgoing ? 'rgba(255, 255, 255, 0.22)' : '#E58B6D';
+  const { colors, isDark } = useTheme();
+
+  // Colors adapted for light and dark themes
+  const bubbleBg = isOutgoing ? colors.accent : (isDark ? '#1E2026' : '#EAE8E1');
+  const bubbleBorder = isOutgoing ? 'transparent' : (isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.06)');
+  const playBtnBg = isOutgoing ? 'rgba(255, 255, 255, 0.25)' : colors.accent;
   const playIconColor = '#FFFFFF';
-  const activeBarColor = isOutgoing ? '#FFFFFF' : '#E58B6D';
-  const inactiveBarColor = isOutgoing ? 'rgba(255, 255, 255, 0.38)' : 'rgba(146, 147, 155, 0.35)';
-  const metaTextColor = isOutgoing ? 'rgba(255, 255, 255, 0.85)' : '#92939B';
-  const speedBtnBg = isOutgoing ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+  const activeBarColor = isOutgoing ? '#FFFFFF' : colors.accent;
+  const inactiveBarColor = isOutgoing
+    ? 'rgba(255, 255, 255, 0.42)'
+    : isDark
+    ? 'rgba(146, 147, 155, 0.35)'
+    : 'rgba(32, 33, 36, 0.22)';
+  const metaTextColor = isOutgoing
+    ? 'rgba(255, 255, 255, 0.88)'
+    : isDark
+    ? '#92939B'
+    : '#6B6C72';
+  const speedBtnBg = isOutgoing
+    ? 'rgba(255, 255, 255, 0.22)'
+    : isDark
+    ? 'rgba(255, 255, 255, 0.08)'
+    : 'rgba(0, 0, 0, 0.06)';
+  const speedTextColor = isOutgoing
+    ? '#FFFFFF'
+    : isDark
+    ? '#F5F5F5'
+    : colors.text;
+  const voiceTagColor = isOutgoing
+    ? 'rgba(255, 255, 255, 0.75)'
+    : isDark
+    ? '#92939B'
+    : '#6B6C72';
+  const metaBorderTopColor = isOutgoing
+    ? 'rgba(255, 255, 255, 0.15)'
+    : isDark
+    ? 'rgba(255, 255, 255, 0.06)'
+    : 'rgba(0, 0, 0, 0.07)';
+  const timeTextColor = isDark ? '#92939B' : '#707176';
 
   return (
     <View style={styles.outerWrap}>
-      <View style={[styles.bubbleContainer, { backgroundColor: bubbleBg, borderColor: bubbleBorder }]}>
+      <View
+        style={[
+          styles.bubbleContainer,
+          {
+            backgroundColor: bubbleBg,
+            borderColor: bubbleBorder,
+            borderTopRightRadius: isOutgoing ? 4 : 18,
+            borderTopLeftRadius: isOutgoing ? 18 : 4,
+          },
+        ]}
+      >
         {/* Upper Control Row: Play Button, Waveform, Speed Toggle */}
         <View style={styles.topRow}>
         {/* Play / Action Button */}
@@ -199,14 +240,14 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({
           onPress={handleSpeedCycle}
           activeOpacity={0.7}
         >
-          <Text style={[styles.speedText, { color: isOutgoing ? '#FFFFFF' : '#F5F5F5' }]}>
+          <Text style={[styles.speedText, { color: speedTextColor }]}>
             {speedText}
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Metadata Bottom Row: Duration, File Size, VOICE badge, Unplayed dot */}
-      <View style={[styles.metaRow, { borderTopColor: isOutgoing ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.06)' }]}>
+      <View style={[styles.metaRow, { borderTopColor: metaBorderTopColor }]}>
         <View style={styles.metaLeft}>
           {!isOutgoing && !attachment.isListened && (
             <View style={styles.unreadDot} />
@@ -220,7 +261,7 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({
           </Text>
         </View>
 
-        <Text style={[styles.voiceTag, { color: isOutgoing ? 'rgba(255, 255, 255, 0.75)' : '#92939B' }]}>
+        <Text style={[styles.voiceTag, { color: voiceTagColor }]}>
           VOICE
         </Text>
       </View>
@@ -228,7 +269,7 @@ export const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({
 
     {timeStr ? (
       <View style={[styles.bottomInfoRow, isOutgoing ? styles.bottomInfoRight : styles.bottomInfoLeft]}>
-        <Text style={styles.bottomTimeText}>{timeStr}</Text>
+        <Text style={[styles.bottomTimeText, { color: timeTextColor }]}>{timeStr}</Text>
         {isOutgoing ? (
           <View style={styles.bottomTick}>
             {message.status === 'pending' ? (
@@ -278,7 +319,6 @@ const styles = StyleSheet.create({
   bubbleContainer: {
     width: 270,
     borderRadius: 18,
-    borderTopRightRadius: 4,
     padding: 10,
     borderWidth: 1,
     shadowColor: '#000',

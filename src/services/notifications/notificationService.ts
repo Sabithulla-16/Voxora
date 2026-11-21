@@ -122,6 +122,17 @@ class NotificationService {
         id: 'messages',
         name: 'Messages',
         importance: AndroidImportance.HIGH,
+        sound: 'voxora_notification',
+        vibration: true,
+        lights: true,
+        lightColor: '#D97757',
+      });
+
+      await notifee.createChannel({
+        id: 'messages_v2',
+        name: 'Messages',
+        importance: AndroidImportance.HIGH,
+        sound: 'voxora_notification',
         vibration: true,
         lights: true,
         lightColor: '#D97757',
@@ -146,9 +157,9 @@ class NotificationService {
    * so channel versioning (messages_s1/0_v1/0) is required for settings to take immediate effect.
    */
   public async getOrCreateMessageChannel(sound: boolean, vibrate: boolean): Promise<string> {
-    if (Platform.OS !== 'android') return 'messages';
+    if (Platform.OS !== 'android') return 'messages_v2';
 
-    const channelId = `messages_s${sound ? '1' : '0'}_v${vibrate ? '1' : '0'}`;
+    const channelId = `messages_v2_s${sound ? '1' : '0'}_v${vibrate ? '1' : '0'}`;
     const name = sound
       ? vibrate
         ? 'Messages (Sound & Vibrate)'
@@ -163,7 +174,7 @@ class NotificationService {
         name,
         importance: sound ? AndroidImportance.HIGH : (vibrate ? AndroidImportance.DEFAULT : AndroidImportance.LOW),
         vibration: vibrate,
-        sound: sound ? 'default' : undefined,
+        sound: sound ? 'voxora_notification' : undefined,
         lights: true,
         lightColor: '#D97757',
       });
@@ -474,6 +485,7 @@ class NotificationService {
       body: displayText,
       android: {
         channelId,
+        sound: settings.sound ? 'voxora_notification' : undefined,
         smallIcon: 'ic_launcher',
         pressAction: {
           id: 'default',
@@ -878,7 +890,7 @@ class NotificationService {
         title: displayName,
         body: "Couldn't send. Tap to retry",
         android: {
-          channelId: 'messages',
+          channelId: 'messages_v2',
           smallIcon: 'ic_launcher',
           pressAction: {
             id: 'default',

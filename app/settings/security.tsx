@@ -15,12 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Screen } from '../../src/components';
 import { useTheme } from '../../src/theme';
-import {
-  settingsRepository,
-  SecuritySettings,
-  AutoLockTimeout,
-} from '../../src/database/repositories/settingsRepository';
+import { settingsRepository, SecuritySettings, AutoLockTimeout } from '../../src/database/repositories/settingsRepository';
 import { securityService } from '../../src/services/security/securityService';
+import { hapticFeedback } from '../../src/services/haptics';
 
 const PIN_LENGTH = 4;
 
@@ -177,6 +174,7 @@ export default function SecuritySettingsScreen() {
   const handleSetupKeyPress = useCallback(
     async (digit: string) => {
       if (setupCurrentPin.length >= PIN_LENGTH) return;
+      hapticFeedback.typing();
       const next = setupCurrentPin + digit;
       setSetupCurrentPin(next);
       setSetupError(null);
@@ -216,6 +214,7 @@ export default function SecuritySettingsScreen() {
 
   const handleSetupBackspace = useCallback(() => {
     if (setupCurrentPin.length === 0) return;
+    hapticFeedback.typing();
     setSetupCurrentPin((prev) => prev.slice(0, -1));
     setSetupError(null);
   }, [setupCurrentPin.length]);
@@ -226,6 +225,7 @@ export default function SecuritySettingsScreen() {
   const handleVerifyKeyPress = useCallback(
     async (digit: string) => {
       if (verifyPin.length >= PIN_LENGTH) return;
+      hapticFeedback.typing();
       const next = verifyPin + digit;
       setVerifyPin(next);
       setVerifyError(null);
@@ -253,6 +253,7 @@ export default function SecuritySettingsScreen() {
 
   const handleVerifyBackspace = useCallback(() => {
     if (verifyPin.length === 0) return;
+    hapticFeedback.typing();
     setVerifyPin((prev) => prev.slice(0, -1));
     setVerifyError(null);
   }, [verifyPin.length]);
@@ -272,6 +273,7 @@ export default function SecuritySettingsScreen() {
   const handleChangeKeyPress = useCallback(
     async (digit: string) => {
       if (changeCurrentPin.length >= PIN_LENGTH) return;
+      hapticFeedback.typing();
       const next = changeCurrentPin + digit;
       setChangeCurrentPin(next);
       setChangeError(null);
@@ -332,6 +334,7 @@ export default function SecuritySettingsScreen() {
 
   const handleChangeBackspace = useCallback(() => {
     if (changeCurrentPin.length === 0) return;
+    hapticFeedback.typing();
     setChangeCurrentPin((prev) => prev.slice(0, -1));
     setChangeError(null);
   }, [changeCurrentPin.length]);

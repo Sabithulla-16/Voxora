@@ -2,6 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { Tabs, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme';
+import { hapticFeedback } from '../../src/services/haptics';
 
 export default function TabsLayout() {
   const { colors, typography } = useTheme();
@@ -75,7 +76,14 @@ export default function TabsLayout() {
   );
 
   return (
-    <Tabs screenOptions={screenOptions}>
+    <Tabs
+      screenOptions={screenOptions}
+      screenListeners={{
+        tabPress: () => {
+          hapticFeedback.navigation();
+        },
+      }}
+    >
       <Tabs.Screen
         name="chats"
         options={{

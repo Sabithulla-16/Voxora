@@ -29,6 +29,7 @@ import { voiceRecorder, RecorderState } from '../../src/services/audio/voiceReco
 import { voicePlayer } from '../../src/services/audio/voicePlayer';
 import { formatAudioDuration } from '../../src/services/audio/waveformUtils';
 import { useTheme } from '../../src/theme';
+import { hapticFeedback } from '../../src/services/haptics';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { blockedRepository } from '../../src/database/repositories/blockedRepository';
 import { settingsRepository } from '../../src/database/repositories/settingsRepository';
@@ -1169,6 +1170,7 @@ export default function IndividualChatScreen() {
   }, [contact, serverProfile, contactNumber]);
 
   const handleBack = useCallback(() => {
+    hapticFeedback.navigation();
     if (params.fromNotification === '1') {
       router.replace('/(tabs)/chats');
       return;
@@ -2231,6 +2233,7 @@ export default function IndividualChatScreen() {
                     placeholderTextColor={colors.secondary}
                     value={inputText}
                     onChangeText={(text) => {
+                      hapticFeedback.typing();
                       setInputText(text);
                       if (text.trim().length > 0) {
                         presenceService.handleUserKeystroke(contactNumber);

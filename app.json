@@ -36,7 +36,8 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#D97757"
+          "color": "#D97757",
+          "sounds": ["./assets/sounds/voxora_notification.wav"]
         }
       ],
       "react-native-notify-kit",
