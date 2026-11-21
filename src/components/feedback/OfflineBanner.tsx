@@ -11,14 +11,26 @@ export const OfflineBanner: React.FC = () => {
   const { colors, isDark } = useTheme();
   const [status, setStatus] = useState<'online' | 'connecting' | 'offline'>('online');
   const slideAnim = useRef(new Animated.Value(-50)).current;
+  const isGracePeriod = useRef(true);
 
   useEffect(() => {
+    // 2.5-second launch grace period to allow the initial connection / TLS handshake
+    // to complete after splash screen without flashing a false "No connection" banner.
+    const graceTimer = setTimeout(() => {
+      isGracePeriod.current = false;
+      updateBannerStatus();
+    }, 2500);
+
     const updateBannerStatus = (wsState?: WebSocketState) => {
       const ws = wsState ?? wsClient.getState();
       const health = serverHealth.getState();
       const hasAccount = !!accountScope.getActiveScope();
 
       if (ws === 'connected' || ws === 'authenticated') {
+        isGracePeriod.current = false;
+        setStatus('online');
+      } else if (isGracePeriod.current) {
+        // Suppress offline banner during initial launch
         setStatus('online');
       } else if (ws === 'connecting' || health.isWaking) {
         setStatus('connecting');
@@ -43,6 +55,7 @@ export const OfflineBanner: React.FC = () => {
     });
 
     return () => {
+      clearTimeout(graceTimer);
       unsubWs();
       unsubHealth();
     };

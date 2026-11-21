@@ -761,7 +761,7 @@ MessageBubble.displayName = 'MessageBubble';
 // -------------------------------------------------------------
 export default function IndividualChatScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ number: string; highlightMessageId?: string }>();
+  const params = useLocalSearchParams<{ number: string; highlightMessageId?: string; fromNotification?: string }>();
   const contactNumber = useMemo(() => {
     try {
       return decodeURIComponent(params.number || '');
@@ -856,20 +856,30 @@ export default function IndividualChatScreen() {
     }, 2200);
   }, []);
 
-  // Load Contact information
+  // Load Contact information & sync server profile
   useEffect(() => {
     if (!contactNumber) return;
     contactsRepository.getContact(contactNumber).then((found) => {
       setContact(found);
-      if (!found) {
-        NumbersApi.lookupNumber(contactNumber)
-          .then((res) => {
-            if (res.exists && res.profile) {
-              setServerProfile(res.profile);
+      NumbersApi.lookupNumber(contactNumber)
+        .then(async (res) => {
+          if (res.exists && res.profile) {
+            setServerProfile(res.profile);
+            if (res.profile.avatar) {
+              await contactsRepository.updateProfileMetadata(contactNumber, {
+                about: res.profile.about || undefined,
+                avatarKind: res.profile.avatar.kind,
+                avatarValue: res.profile.avatar.value,
+              });
+              await conversationsRepository.updateAvatar(
+                contactNumber,
+                res.profile.avatar.kind,
+                res.profile.avatar.value
+              );
             }
-          })
-          .catch(() => {});
-      }
+          }
+        })
+        .catch(() => {});
     });
   }, [contactNumber]);
 
@@ -1159,12 +1169,16 @@ export default function IndividualChatScreen() {
   }, [contact, serverProfile, contactNumber]);
 
   const handleBack = useCallback(() => {
+    if (params.fromNotification === '1') {
+      router.replace('/(tabs)/chats');
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(tabs)/chats');
     }
-  }, [router]);
+  }, [router, params.fromNotification]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

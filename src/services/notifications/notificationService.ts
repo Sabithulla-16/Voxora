@@ -278,7 +278,7 @@ class NotificationService {
       try {
         this.navigationRouter.push({
           pathname: '/chats/[number]',
-          params: { number: String(phoneNumber) },
+          params: { number: String(phoneNumber), fromNotification: '1' },
         });
       } catch {
         // Fallback

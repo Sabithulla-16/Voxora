@@ -18,6 +18,7 @@ export interface IConversationsRepository {
   updateLastMessage(params: UpdateLastMessageParams): Promise<ConversationSummary>;
   updateDeliveryStatus(conversationId: string, status: MessageDeliveryStatus): Promise<void>;
   markAsRead(conversationId: string): Promise<void>;
+  updateAvatar(phoneNumberOrId: string, avatarKind?: string, avatarValue?: string): Promise<void>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -96,6 +97,8 @@ class ConversationsRepository implements IConversationsRepository {
         c.phoneNumber,
         COALESCE(ct.avatarUri, c.avatarUri) AS avatarUri,
         COALESCE(ct.avatarInitials, c.avatarInitials) AS avatarInitials,
+        COALESCE(ct.avatarKind, c.avatarKind) AS avatarKind,
+        COALESCE(ct.avatarValue, c.avatarValue) AS avatarValue,
         c.isOnline,
         c.isMuted,
         c.isEncrypted,
@@ -143,6 +146,8 @@ class ConversationsRepository implements IConversationsRepository {
         c.phoneNumber,
         COALESCE(ct.avatarUri, c.avatarUri) AS avatarUri,
         COALESCE(ct.avatarInitials, c.avatarInitials) AS avatarInitials,
+        COALESCE(ct.avatarKind, c.avatarKind) AS avatarKind,
+        COALESCE(ct.avatarValue, c.avatarValue) AS avatarValue,
         c.isOnline,
         c.isMuted,
         c.isEncrypted,
@@ -345,6 +350,27 @@ class ConversationsRepository implements IConversationsRepository {
       `UPDATE conversations SET unreadCount = 0 WHERE id = ? OR id = ?`,
       conversationId,
       `conv_${conversationId.replace(/\D/g, '')}`
+    );
+    notifyListeners();
+  }
+
+  /**
+   * Updates avatar metadata for a conversation.
+   */
+  async updateAvatar(phoneNumberOrId: string, avatarKind?: string, avatarValue?: string): Promise<void> {
+    const db = await getDatabase();
+    const clean = phoneNumberOrId.replace(/\D/g, '');
+    const last10 = clean.length >= 10 ? clean.slice(-10) : clean;
+    await db.runAsync(
+      `UPDATE conversations SET
+        avatarKind = COALESCE(?, avatarKind),
+        avatarValue = COALESCE(?, avatarValue)
+       WHERE id = ? OR phoneNumber = ? OR (phoneNumber IS NOT NULL AND REPLACE(REPLACE(phoneNumber, '+', ''), ' ', '') LIKE '%' || ?)`,
+      avatarKind ?? null,
+      avatarValue ?? null,
+      phoneNumberOrId,
+      phoneNumberOrId,
+      last10
     );
     notifyListeners();
   }

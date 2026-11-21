@@ -444,6 +444,27 @@ class WsTransport implements IMessageTransport {
       incrementUnread: !isChatActive,
     });
 
+    // Background sync sender avatar & profile if not already cached
+    if (!contact?.avatarKind) {
+      import('../api/numbers')
+        .then(({ NumbersApi }) => NumbersApi.lookupNumber(data.from))
+        .then(async (res) => {
+          if (res.exists && res.profile?.avatar) {
+            await contactsRepository.updateProfileMetadata(data.from, {
+              about: res.profile.about || undefined,
+              avatarKind: res.profile.avatar.kind,
+              avatarValue: res.profile.avatar.value,
+            });
+            await conversationsRepository.updateAvatar(
+              conversationId,
+              res.profile.avatar.kind,
+              res.profile.avatar.value
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
     if (isChatActive) {
       await conversationsRepository.markAsRead(conversationId);
     } else {

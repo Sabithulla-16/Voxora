@@ -191,7 +191,7 @@ export function AppLockOverlay() {
             <View key={rowIndex} style={styles.keypadRow}>
               {row.map((key) => {
                 if (key === 'empty') {
-                  return <View key={key} style={styles.keyBtn} />;
+                  return <View key={key} style={styles.keyEmptyBtn} />;
                 }
                 if (key === 'backspace') {
                   return (
@@ -318,6 +318,13 @@ const styles = StyleSheet.create({
   },
   keyActionBtn: {
     borderWidth: 0,
+  },
+  keyEmptyBtn: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
   },
   keyText: {
     fontSize: 26,

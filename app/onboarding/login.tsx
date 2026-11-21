@@ -133,12 +133,14 @@ export default function LoginScreen() {
       setLoading(false);
 
       if (err?.status === 429) {
+        setPassword('');
         const retrySec = Number(err?.details?.retryAfter) || 60;
         setLockoutRemainingSec(retrySec);
         setErrorMessage(
           `Too many failed attempts. Account temporarily locked. Please try again in ${formatTimer(retrySec)}.`
         );
       } else if (err?.status === 401 || err?.code === 'UNAUTHORIZED') {
+        setPassword('');
         // Generic error: backend and app intentionally treat non-existent and wrong-password identically
         setErrorMessage('Invalid number or password');
       } else {

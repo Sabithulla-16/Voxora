@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { Screen } from '../../src/components';
+import { Screen, Avatar } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { settingsRepository, LocalProfile } from '../../src/database/repositories/settingsRepository';
 
@@ -120,13 +120,13 @@ export default function MyProfileScreen() {
         {/* ----------------------------------------------------------- */}
         <View style={styles.identitySection}>
           <View style={styles.avatarContainer}>
-            {profile.avatarUri ? (
-              <Image source={{ uri: profile.avatarUri }} style={styles.largeAvatar} />
-            ) : (
-              <View style={[styles.largeAvatarFallback, { backgroundColor: colors.accent }]}>
-                <Text style={styles.largeAvatarText}>{initials}</Text>
-              </View>
-            )}
+            <Avatar
+              name={profile.displayName}
+              imageUri={profile.avatarUri || undefined}
+              avatarKind={profile.avatarKind}
+              avatarValue={profile.avatarValue}
+              size={84}
+            />
 
             {/* Attached Camera / Edit Badge */}
             <TouchableOpacity

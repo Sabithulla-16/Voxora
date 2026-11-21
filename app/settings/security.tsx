@@ -758,7 +758,7 @@ export default function SecuritySettingsScreen() {
               ].map((row, rIdx) => (
                 <View key={rIdx} style={styles.keypadRow}>
                   {row.map((k) => {
-                    if (k === 'empty') return <View key={k} style={styles.keyBtn} />;
+                    if (k === 'empty') return <View key={k} style={styles.keyEmptyBtn} />;
                     if (k === 'backspace') {
                       return (
                         <TouchableOpacity
@@ -861,7 +861,7 @@ export default function SecuritySettingsScreen() {
               ].map((row, rIdx) => (
                 <View key={rIdx} style={styles.keypadRow}>
                   {row.map((k) => {
-                    if (k === 'empty') return <View key={k} style={styles.keyBtn} />;
+                    if (k === 'empty') return <View key={k} style={styles.keyEmptyBtn} />;
                     if (k === 'backspace') {
                       return (
                         <TouchableOpacity
@@ -972,7 +972,7 @@ export default function SecuritySettingsScreen() {
               ].map((row, rIdx) => (
                 <View key={rIdx} style={styles.keypadRow}>
                   {row.map((k) => {
-                    if (k === 'empty') return <View key={k} style={styles.keyBtn} />;
+                    if (k === 'empty') return <View key={k} style={styles.keyEmptyBtn} />;
                     if (k === 'backspace') {
                       return (
                         <TouchableOpacity
@@ -1354,6 +1354,12 @@ const styles = StyleSheet.create({
   },
   keyActionBtn: {
     borderWidth: 0,
+  },
+  keyEmptyBtn: {
+    width: 68,
+    height: 68,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
   },
   keyText: {
     fontSize: 24,

@@ -151,8 +151,8 @@ class ContactsRepository implements IContactsRepository {
 
     await db.runAsync(
       `INSERT OR REPLACE INTO contacts (
-        id, name, phoneNumber, avatarUri, avatarInitials, status, isOnline, createdAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, name, phoneNumber, avatarUri, avatarInitials, status, isOnline, about, avatarKind, avatarValue, createdAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       contactId,
       contact.name,
       contact.phoneNumber,
@@ -160,6 +160,9 @@ class ContactsRepository implements IContactsRepository {
       initials,
       contact.status ?? null,
       contact.isOnline ? 1 : 0,
+      contact.about ?? null,
+      contact.avatarKind ?? null,
+      contact.avatarValue ?? null,
       new Date().toISOString()
     );
 
@@ -168,10 +171,16 @@ class ContactsRepository implements IContactsRepository {
     if (cleanDigits.length >= 10) {
       const last10 = cleanDigits.slice(-10);
       await db.runAsync(
-        `UPDATE conversations SET name = ?, avatarInitials = ?
+        `UPDATE conversations SET 
+          name = ?, 
+          avatarInitials = ?,
+          avatarKind = COALESCE(?, avatarKind),
+          avatarValue = COALESCE(?, avatarValue)
          WHERE phoneNumber LIKE ? OR id = ? OR id = ?`,
         contact.name,
         initials ?? null,
+        contact.avatarKind ?? null,
+        contact.avatarValue ?? null,
         `%${last10}%`,
         `conv_${last10}`,
         contactId
@@ -273,6 +282,25 @@ class ContactsRepository implements IContactsRepository {
       metadata.profileUpdatedAt ?? null,
       existing.id
     );
+
+    // Also update conversations table for this number
+    const cleanDigits = phoneNumber.replace(/\D/g, '');
+    if (cleanDigits.length >= 10) {
+      const last10 = cleanDigits.slice(-10);
+      await db.runAsync(
+        `UPDATE conversations SET
+          avatarKind = COALESCE(?, avatarKind),
+          avatarValue = COALESCE(?, avatarValue)
+         WHERE phoneNumber LIKE ? OR id = ? OR id = ?`,
+        metadata.avatarKind ?? null,
+        metadata.avatarValue ?? null,
+        `%${last10}%`,
+        `conv_${last10}`,
+        existing.id
+      );
+      conversationsRepository.notifyListeners();
+    }
+
     notifyListeners();
   }
 

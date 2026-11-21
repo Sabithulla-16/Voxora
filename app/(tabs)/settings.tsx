@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { Screen, VoxoraLogo } from '../../src/components';
+import { Screen, VoxoraLogo, Avatar } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { settingsRepository, LocalProfile } from '../../src/database/repositories/settingsRepository';
 import { SecureSession } from '../../src/services';
@@ -113,13 +113,13 @@ export default function SettingsHomeScreen() {
         >
           <View style={styles.profileLeft}>
             <View style={styles.avatarWrap}>
-              {profile.avatarUri ? (
-                <Image source={{ uri: profile.avatarUri }} style={styles.avatarImage} />
-              ) : (
-                <View style={[styles.avatarFallback, { backgroundColor: colors.accent }]}>
-                  <Text style={styles.avatarInitials}>{initials}</Text>
-                </View>
-              )}
+              <Avatar
+                name={profile.displayName}
+                imageUri={profile.avatarUri || undefined}
+                avatarKind={profile.avatarKind}
+                avatarValue={profile.avatarValue}
+                size={54}
+              />
               {/* Online indicator dot */}
               <View
                 style={[

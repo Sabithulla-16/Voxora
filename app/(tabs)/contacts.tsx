@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText } from '../../src/components';
+import { Screen, AppText, Avatar } from '../../src/components';
 import { showDialog } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
@@ -379,18 +379,13 @@ export default function ContactsListScreen() {
                   {/* Left: Avatar with Online indicator + Contact Details */}
                   <View style={styles.contactLeft}>
                     <View style={styles.avatarWrap}>
-                      <View style={[styles.avatarCircle, { backgroundColor: avatarColor }]}>
-                        <Text style={styles.avatarInitials}>
-                          {item.avatarInitials ||
-                            item.name
-                              ?.split(' ')
-                              .map((n) => n[0])
-                              .join('')
-                              .slice(0, 2)
-                              .toUpperCase() ||
-                            'VU'}
-                        </Text>
-                      </View>
+                      <Avatar
+                        name={item.name || item.phoneNumber}
+                        imageUri={item.avatarUri}
+                        avatarKind={item.avatarKind as any}
+                        avatarValue={item.avatarValue}
+                        size={44}
+                      />
                       {item.isOnline ? (
                         <View
                           style={[

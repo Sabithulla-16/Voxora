@@ -288,18 +288,6 @@ export default function ChatsDashboardScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [userInitials, setUserInitials] = useState('YR');
-
-  // Load user initials for profile badge
-  useEffect(() => {
-    SecureStorage.getItem('display_name').then((name) => {
-      if (name && name.trim().length > 0) {
-        const parts = name.trim().split(' ');
-        const inits = parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : parts[0].slice(0, 2);
-        setUserInitials(inits.toUpperCase());
-      }
-    });
-  }, []);
 
   // Fetch conversations from the repository without flickering loading states on updates
   const loadConversations = useCallback(async (query = '', showLoading = false) => {
@@ -428,35 +416,6 @@ export default function ChatsDashboardScreen() {
               </AppText>
               <View style={[styles.brandDot, { backgroundColor: colors.accent }]} />
             </View>
-          </View>
-
-          {/* Right: User Profile Avatar */}
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/settings')}
-              style={[
-                styles.userAvatarBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  borderRadius: radii.full,
-                },
-              ]}
-            >
-              <AppText variant="caption" weight="bold" color="text">
-                {userInitials}
-              </AppText>
-              <View
-                style={[
-                  styles.onlineBadgeSmall,
-                  {
-                    backgroundColor: '#10B981',
-                    borderColor: colors.bg,
-                  },
-                ]}
-              />
-            </TouchableOpacity>
           </View>
         </View>
 

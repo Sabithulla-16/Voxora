@@ -175,6 +175,9 @@ export default function AccountManagementScreen() {
       setConfirmPassword('');
       showToast('Password changed successfully. Other sessions revoked.');
     } catch (err: any) {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
       setPasswordError(err?.message || 'Failed to change password. Please verify current password.');
     } finally {
       setIsChangingPassword(false);
