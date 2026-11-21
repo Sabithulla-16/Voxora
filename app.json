@@ -15,6 +15,13 @@
       "package": "com.voxora.com",
       "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.BLUETOOTH_CONNECT"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#101114",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -37,13 +44,17 @@
         {
           "icon": "./assets/icon.png",
           "color": "#D97757",
-          "sounds": ["./assets/sounds/voxora_notification.wav"]
+          "sounds": [
+            "./assets/sounds/voxora_notification.wav"
+          ]
         }
       ],
       "react-native-notify-kit",
       "expo-sharing",
       "expo-audio",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "@config-plugins/react-native-webrtc",
+      "expo-asset"
     ]
   }
 }

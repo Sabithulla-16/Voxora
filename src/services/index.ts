@@ -9,4 +9,5 @@ export * from './accounts/accountLifecycle';
 export * from './notifications/notificationService';
 export * from './security/securityService';
 export * from './websocket/client';
+export * from './calling';
 export * from './errors/appError';

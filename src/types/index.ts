@@ -43,5 +43,6 @@ export interface CallLog {
 
 export * from './conversation';
 export * from './message';
+export * from './call';
 
 

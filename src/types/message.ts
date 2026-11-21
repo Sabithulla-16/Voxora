@@ -1,4 +1,4 @@
-export type MessageType = 'text' | 'image' | 'voice' | 'document' | 'media';
+export type MessageType = 'text' | 'image' | 'voice' | 'document' | 'media' | 'call';
 export type MessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface LinkPreviewData {

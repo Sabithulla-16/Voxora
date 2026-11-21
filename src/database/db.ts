@@ -242,6 +242,29 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: 9,
+    name: '009_calls_history',
+    up: async (db) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS calls (
+          id TEXT PRIMARY KEY NOT NULL,
+          callId TEXT NOT NULL UNIQUE,
+          phoneNumber TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'voice',
+          startedAt TEXT NOT NULL,
+          connectedAt TEXT,
+          endedAt TEXT,
+          outcome TEXT NOT NULL,
+          duration INTEGER DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(startedAt DESC);
+        CREATE INDEX IF NOT EXISTS idx_calls_phone ON calls(phoneNumber ASC);
+        CREATE INDEX IF NOT EXISTS idx_calls_outcome ON calls(outcome ASC);
+      `);
+    },
+  },
 ];
 
 /**

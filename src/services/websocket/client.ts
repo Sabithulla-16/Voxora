@@ -60,6 +60,34 @@ class WebSocketClient {
     return this.state === 'authenticated';
   }
 
+  public async waitForAuthenticated(timeoutMs = 5000): Promise<boolean> {
+    if (this.state === 'authenticated') return true;
+    return new Promise((resolve) => {
+      let resolved = false;
+      const cleanup = () => {
+        if (!resolved) {
+          resolved = true;
+          this.stateListeners.delete(listener);
+          clearTimeout(timer);
+        }
+      };
+      const listener: StateListener = (state) => {
+        if (state === 'authenticated') {
+          cleanup();
+          resolve(true);
+        }
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        resolve(this.state === 'authenticated');
+      }, timeoutMs);
+      this.stateListeners.add(listener);
+      if (this.state === 'disconnected') {
+        this.connect();
+      }
+    });
+  }
+
   /**
    * Connects to Voxora WebSocket server (/v1/ws).
    */
@@ -125,6 +153,7 @@ class WebSocketClient {
       };
 
       this.socket.onclose = async (event) => {
+        console.log('[WebSocketClient] onclose event:', event.code, event.reason);
         if (this.authTimeout) {
           clearTimeout(this.authTimeout);
           this.authTimeout = null;

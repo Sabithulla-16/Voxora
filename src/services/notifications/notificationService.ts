@@ -6,6 +6,7 @@ import notifee, {
   EventType,
   Event,
   Notification,
+  AndroidCategory,
 } from 'react-native-notify-kit';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
@@ -329,6 +330,41 @@ class NotificationService {
     }
 
     if (type === EventType.ACTION_PRESS) {
+      if (pressActionId === 'end_call') {
+        const { callManager } = await import('../calling/callManager');
+        await callManager.endCall();
+        return;
+      }
+
+      if (pressActionId === 'decline_call') {
+        const { callManager } = await import('../calling/callManager');
+        await callManager.declineCall();
+        if (notificationId) {
+          try { await notifee.cancelNotification(notificationId); } catch {}
+        }
+        return;
+      }
+
+      if (pressActionId === 'accept_call') {
+        const { callManager } = await import('../calling/callManager');
+        await callManager.acceptCall();
+        if (notificationId) {
+          try { await notifee.cancelNotification(notificationId); } catch {}
+        }
+        return;
+      }
+
+      if (pressActionId === 'call_back') {
+        if (phoneNumber) {
+          const { callManager } = await import('../calling/callManager');
+          await callManager.startCall(phoneNumber, 'voice');
+        }
+        if (notificationId) {
+          try { await notifee.cancelNotification(notificationId); } catch {}
+        }
+        return;
+      }
+
       if (pressActionId === 'mark_as_read') {
         // Mark as read action: dismiss notification and mark read locally and on server
         if (notificationId) {
@@ -920,12 +956,53 @@ class NotificationService {
    * Connects via temporary WebSocket, runs queue.sync, saves incoming messages to SQLite,
    * shows local notifications, and disconnects cleanly with a hard 20s time limit.
    */
-  public async handleBackgroundWake(): Promise<void> {
-    console.log('[NotificationService] Headless background wake triggered by FCM data push');
+  public async handleBackgroundWake(payload?: any): Promise<void> {
+    console.log('[NotificationService] Headless background wake triggered by FCM data push', payload);
     const session = await SecureSession.getSession();
     if (!session) {
       console.log('[NotificationService] Background wake ignored: no active/stored session');
       return;
+    }
+
+    // Handle high-priority incoming call wake push while app is closed/backgrounded
+    if (payload?.type === 'incoming_call') {
+      const callId = payload.callId;
+      try {
+        await notifee.displayNotification({
+          id: `call_${callId}`,
+          title: 'Incoming Voice Call',
+          body: 'Incoming voice call on Voxora',
+          android: {
+            channelId: 'calls',
+            category: AndroidCategory.CALL,
+            importance: AndroidImportance.HIGH,
+            fullScreenAction: {
+              id: 'full_screen_call',
+              launchActivity: 'default',
+            },
+            pressAction: {
+              id: 'default',
+              launchActivity: 'default',
+            },
+            actions: [
+              {
+                title: 'Decline',
+                pressAction: { id: 'decline_call' },
+              },
+              {
+                title: 'Accept',
+                pressAction: { id: 'accept_call', launchActivity: 'default' },
+              },
+            ],
+          },
+          data: {
+            callId,
+            type: 'incoming_call',
+          },
+        });
+      } catch (err) {
+        console.warn('[NotificationService] Failed to display background call wake notification:', err);
+      }
     }
 
     const hardTimeoutMs = 20000;
@@ -1074,7 +1151,8 @@ try {
       return;
     }
     try {
-      await notificationService.handleBackgroundWake();
+      const payload = (data as any)?.notification?.data || (data as any)?.data || data;
+      await notificationService.handleBackgroundWake(payload);
     } catch {
       // Handled silently
     }

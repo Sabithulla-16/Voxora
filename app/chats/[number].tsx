@@ -45,6 +45,7 @@ import { presenceService, PresenceInfo, formatLastSeen } from '../../src/service
 import { linkPreviewService } from '../../src/services/preview/linkPreviewService';
 import { apiClient } from '../../src/services/api/client';
 import { NumbersApi } from '../../src/services/api/numbers';
+import { callManager } from '../../src/services/calling/callManager';
 import { Message } from '../../src/types/message';
 import { Contact } from '../../src/types';
 
@@ -123,6 +124,7 @@ interface MessageBubbleProps {
   readReceiptsEnabled?: boolean;
   onLongPress: (message: Message) => void;
   onRetry: (message: Message) => void;
+  onCallBack?: () => void;
   colors: any;
   isDark: boolean;
 }
@@ -148,6 +150,7 @@ const MessageBubble = memo<MessageBubbleProps>(
     readReceiptsEnabled = true,
     onLongPress,
     onRetry,
+    onCallBack,
     colors,
     isDark,
   }) => {
@@ -208,7 +211,99 @@ const MessageBubble = memo<MessageBubbleProps>(
             isSentByMe ? styles.bubbleWrapperSent : styles.bubbleWrapperReceived,
           ]}
         >
-          {attachment && attachment.kind === 'voice' ? (
+          {item.type === 'call' ? (
+            <View
+              style={[
+                styles.callBubbleCard,
+                {
+                  backgroundColor: item.body.includes('Missed') || item.body.includes('Unanswered')
+                    ? isDark ? 'rgba(239, 68, 68, 0.12)' : 'rgba(239, 68, 68, 0.08)'
+                    : isDark ? '#1E2026' : '#EAE8E1',
+                  borderColor: item.body.includes('Missed') || item.body.includes('Unanswered')
+                    ? isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.22)'
+                    : isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+                },
+              ]}
+            >
+              <View style={styles.callBubbleLeft}>
+                <View
+                  style={[
+                    styles.callBubbleIconCircle,
+                    {
+                      backgroundColor: item.body.includes('Missed') || item.body.includes('Unanswered')
+                        ? '#EF4444'
+                        : isSentByMe
+                        ? colors.accent
+                        : '#10B981',
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="call"
+                    size={16}
+                    color="#FFFFFF"
+                    style={item.body.includes('Missed') || item.body.includes('Unanswered') ? { transform: [{ rotate: '135deg' }] } : undefined}
+                  />
+                </View>
+
+                <View style={styles.callBubbleInfo}>
+                  <Text
+                    style={[
+                      styles.callBubbleTitle,
+                      {
+                        color: item.body.includes('Missed') || item.body.includes('Unanswered') ? '#EF4444' : colors.text,
+                      },
+                    ]}
+                  >
+                    {item.body}
+                  </Text>
+                  <Text style={[styles.callBubbleSub, { color: colors.secondary }]}>
+                    {item.body.includes('Missed') || item.body.includes('Unanswered')
+                      ? 'Missed call'
+                      : isSentByMe
+                      ? 'Outgoing call'
+                      : 'Incoming call'}{' '}
+                    • {timeStr}
+                  </Text>
+                </View>
+              </View>
+
+              {onCallBack ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={onCallBack}
+                  style={[
+                    styles.callBubbleBackBtn,
+                    {
+                      backgroundColor: item.body.includes('Missed') || item.body.includes('Unanswered')
+                        ? '#EF4444'
+                        : isDark
+                        ? 'rgba(255, 255, 255, 0.08)'
+                        : 'rgba(0, 0, 0, 0.06)',
+                      borderColor: item.body.includes('Missed') || item.body.includes('Unanswered') ? '#EF4444' : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="call"
+                    size={13}
+                    color={item.body.includes('Missed') || item.body.includes('Unanswered') ? '#FFFFFF' : colors.accent}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text
+                    style={[
+                      styles.callBubbleBackText,
+                      {
+                        color: item.body.includes('Missed') || item.body.includes('Unanswered') ? '#FFFFFF' : colors.accent,
+                      },
+                    ]}
+                  >
+                    Call back
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : attachment && attachment.kind === 'voice' ? (
             <VoiceMessageBubble
               message={item}
               attachment={attachment}
@@ -1264,8 +1359,10 @@ export default function IndividualChatScreen() {
 
   // Header Actions
   const handleVoiceCall = useCallback(() => {
-    showToast("Calling isn't available yet");
-  }, [showToast]);
+    if (contactNumber) {
+      callManager.startCall(contactNumber, 'voice');
+    }
+  }, [contactNumber]);
 
   const handleVideoCall = useCallback(() => {
     showToast("Calling isn't available yet");
@@ -1844,6 +1941,7 @@ export default function IndividualChatScreen() {
           isHighlighted={isHighlighted}
           onLongPress={handleLongPressMessage}
           onRetry={handleRetry}
+          onCallBack={handleVoiceCall}
           colors={colors}
           isDark={isDark}
           readReceiptsEnabled={readReceiptsEnabled}
@@ -1866,6 +1964,7 @@ export default function IndividualChatScreen() {
       colors,
       isDark,
       readReceiptsEnabled,
+      handleVoiceCall,
     ]
   );
 
@@ -2759,6 +2858,53 @@ const styles = StyleSheet.create({
   bubbleWrapperReceived: {
     alignSelf: 'flex-start',
     alignItems: 'flex-start',
+  },
+  callBubbleCard: {
+    minWidth: 220,
+    maxWidth: 290,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    flexDirection: 'column',
+    gap: 8,
+  },
+  callBubbleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  callBubbleIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callBubbleInfo: {
+    flex: 1,
+  },
+  callBubbleTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  callBubbleSub: {
+    fontSize: 11,
+  },
+  callBubbleBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 2,
+    alignSelf: 'flex-start',
+  },
+  callBubbleBackText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   bubbleBase: {
     minWidth: 78,

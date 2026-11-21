@@ -18,6 +18,7 @@ import { Screen, AppText, Avatar } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { blockedRepository } from '../../src/database/repositories/blockedRepository';
+import { callManager } from '../../src/services/calling/callManager';
 import { NumbersApi } from '../../src/services/api/numbers';
 import { Contact } from '../../src/types';
 
@@ -127,8 +128,11 @@ export default function ContactProfileScreen() {
 
   // Voice & Video Call Handlers
   const handleVoiceCallPress = useCallback(() => {
-    showToast("Calling isn't available yet");
-  }, [showToast]);
+    const num = rawNumber || formattedNumber;
+    if (num) {
+      callManager.startCall(num, 'voice');
+    }
+  }, [rawNumber, formattedNumber]);
 
   const handleVideoCallPress = useCallback(() => {
     showToast("Calling isn't available yet");
