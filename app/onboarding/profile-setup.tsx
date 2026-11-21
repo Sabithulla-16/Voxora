@@ -1,503 +1,578 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
   Platform,
   Image,
-  Alert,
+  KeyboardAvoidingView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import Svg, { Path, Line } from 'react-native-svg';
-import { Screen, AppText } from '../../src/components';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Screen, AppText, AppInput, AppButton, Header, Avatar } from '../../src/components';
+import { showDialog } from '../../src/components/feedback';
+import { AVATAR_COLOR_MAP, AVATAR_PRESET_ICONS } from '../../src/components/Avatar';
 import { useTheme } from '../../src/theme';
-import { SecureStorage } from '../../src/services';
+import { AuthApi, accountLifecycle, accountScope } from '../../src/services';
+import {
+  ALLOWED_AVATAR_COLORS,
+  ALLOWED_AVATAR_PRESETS,
+  AvatarDescriptor,
+  validatePassword,
+  COMMON_PASSWORDS,
+  formatVoxoraNumber,
+  extractVoxoraDigits,
+} from '@voxora/shared';
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
-  const { colors, spacing, radii, isDark } = useTheme();
+  const params = useLocalSearchParams<{ number?: string; reservationToken?: string }>();
+  const { colors, spacing, radii } = useTheme();
 
+  const reservedNumber = params.number || '';
+  const reservationToken = params.reservationToken || '';
+
+  // Password state
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  // Profile state
   const [displayName, setDisplayName] = useState('');
-  const [avatarUri, setAvatarUri] = useState<string | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
+  const [about, setAbout] = useState('');
+  const [avatarTab, setAvatarTab] = useState<'initial' | 'preset' | 'photo'>('initial');
+  const [selectedColor, setSelectedColor] = useState<string>('teal');
+  const [selectedPreset, setSelectedPreset] = useState<string>('preset_1');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
 
-  // Restore saved profile data if returning to this screen
-  useEffect(() => {
-    SecureStorage.getItem('display_name').then((saved) => {
-      if (saved) setDisplayName(saved);
-    });
-    SecureStorage.getItem('avatar_uri').then((savedUri) => {
-      if (savedUri) setAvatarUri(savedUri);
-    });
-  }, []);
+  const [loading, setLoading] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  const isValid = displayName.trim().length >= 2;
-  const showError = hasInteracted && displayName.length > 0 && !isValid;
+  // Password rule checks
+  const isLenValid = password.length >= 8 && password.length <= 128;
+  const isNotCommon = !COMMON_PASSWORDS.includes(password.toLowerCase().trim());
+  const cleanPhone = extractVoxoraDigits(reservedNumber);
+  const isNotPhone = cleanPhone.length > 0
+    ? password.trim() !== reservedNumber.trim() && password.trim() !== cleanPhone
+    : true;
+  const isMatch = password.length > 0 && password === confirmPassword;
 
-  const handlePickAvatar = async () => {
+  const isPasswordValid = isLenValid && isNotCommon && isNotPhone && isMatch;
+  const isNameValid = displayName.trim().length >= 1 && displayName.trim().length <= 40;
+  const isAboutValid = about.trim().length <= 140;
+
+  const canSubmit = isPasswordValid && isNameValid && isAboutValid && !loading;
+
+  const handlePickPhoto = async () => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
-          'Photo Library Permission',
-          'Please grant access to your photo library to select a profile avatar.'
-        );
+        showDialog({
+          title: 'Photo Library Permission',
+          message: 'Please grant access to your photo library to choose a profile photo.',
+        });
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
+        allowsEditing: false,
         quality: 0.8,
       });
 
       if (!result.canceled && result.assets && result.assets[0]?.uri) {
-        const uri = result.assets[0].uri;
-        setAvatarUri(uri);
-        await SecureStorage.setItem('avatar_uri', uri);
+        setPhotoUri(result.assets[0].uri);
+        setAvatarTab('photo');
       }
     } catch (err) {
       console.warn('Could not pick image:', err);
     }
   };
 
-  const handleContinue = async () => {
-    if (!isValid) {
-      setHasInteracted(true);
+  const handleCreateAccount = async () => {
+    if (!reservedNumber || !reservationToken) {
+      showDialog({
+        title: 'Missing Reservation',
+        message: 'Your number reservation is missing or expired. Please select a number first.',
+        primaryAction: {
+          label: 'Select Number',
+          onPress: () => router.replace('/onboarding/number-selection'),
+        },
+      });
       return;
     }
-    await SecureStorage.setItem('display_name', displayName.trim());
-    if (avatarUri) {
-      await SecureStorage.setItem('avatar_uri', avatarUri);
+
+    if (!isPasswordValid) {
+      setErrorBanner('Please satisfy all password rules and ensure passwords match.');
+      return;
     }
-    router.push('/onboarding/number-selection');
+
+    if (!isNameValid) {
+      setErrorBanner('Display name must be between 1 and 40 characters.');
+      return;
+    }
+
+    setLoading(true);
+    setErrorBanner(null);
+
+    const descriptor: AvatarDescriptor =
+      avatarTab === 'preset'
+        ? { kind: 'preset', value: selectedPreset }
+        : { kind: 'initial', value: selectedColor };
+
+    try {
+      // 1. Call POST /v1/auth/register (stores NO password on server or device)
+      const res = await AuthApi.register({
+        number: reservedNumber,
+        password,
+        reservationToken,
+        displayName: displayName.trim(),
+        about: about.trim() || undefined,
+        avatar: descriptor,
+      });
+
+      // 2. Open scoped account data (creates directories, migrates DB, connects WS, registers FCM)
+      const scope = await accountLifecycle.openAccount(res.number, res, {
+        displayName: displayName.trim(),
+        about: about.trim() || undefined,
+        avatarKind: descriptor.kind,
+        avatarValue: descriptor.value,
+      });
+
+      // 3. If local photo was picked, save into scoped avatars directory
+      if (avatarTab === 'photo' && photoUri) {
+        try {
+          const destPath = `${scope.avatarsDirectory}avatar_me_${Date.now()}.jpg`;
+          await FileSystem.copyAsync({ from: photoUri, to: destPath });
+          const { settingsRepository } = await import('../../src/database/repositories/settingsRepository');
+          await settingsRepository.updateProfile({ avatarUri: destPath });
+        } catch (copyErr) {
+          console.warn('[ProfileSetup] Failed to copy local photo:', copyErr);
+        }
+      }
+
+      // 4. Navigate to success
+      router.push({
+        pathname: '/onboarding/registration-success',
+        params: { number: res.number },
+      });
+    } catch (err: any) {
+      setLoading(false);
+      setErrorBanner(err?.message || 'Registration failed. Please try again.');
+    }
   };
 
+  const currentDescriptor: AvatarDescriptor =
+    avatarTab === 'preset'
+      ? { kind: 'preset', value: selectedPreset }
+      : { kind: 'initial', value: selectedColor };
+
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']} keyboardAvoiding>
-      <View style={styles.container}>
-        {/* Top Header: Balanced Spacer + Centered Brand Mark + Theme Toggle */}
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingTop: spacing.sm }]}>
-          <View style={styles.navBtnSpacer} />
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
+      <Header
+        title="Account Setup"
+        showBack
+        onBack={() => router.back()}
+      />
 
-          {/* Centered Brand Emblem + Wordmark */}
-          <View style={styles.brandGroup}>
-            <View
-              style={[
-                styles.emblemBox,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  borderRadius: radii.full,
-                },
-              ]}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                <Line x1="12" y1="3" x2="12" y2="21" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" />
-                <Line x1="8" y1="8" x2="8" y2="16" stroke={colors.text} strokeWidth="2" strokeLinecap="round" />
-                <Line x1="16" y1="8" x2="16" y2="16" stroke={colors.text} strokeWidth="2" strokeLinecap="round" />
-                <Line x1="4" y1="11" x2="4" y2="13" stroke={colors.secondary} strokeWidth="2" strokeLinecap="round" />
-                <Line x1="20" y1="11" x2="20" y2="13" stroke={colors.secondary} strokeWidth="2" strokeLinecap="round" />
-              </Svg>
-            </View>
-            <AppText variant="title" weight="bold" color="text" letterSpacing={-0.5}>
-              Voxora<AppText variant="title" weight="bold" color="accent">.</AppText>
-            </AppText>
-          </View>
-
-          <View style={{ width: 36 }} />
-        </View>
-
-        {/* Scrollable Form Body */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
         <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.lg }}
-          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.content, { padding: spacing.lg }]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Headline & Subtitle */}
-          <View style={{ marginBottom: spacing.xl }}>
-            <AppText variant="display" weight="bold" color="text" letterSpacing={-0.6}>
-              Let's get to know you<AppText variant="display" weight="bold" color="accent">.</AppText>
-            </AppText>
-            <AppText
-              variant="bodySm"
-              color="secondary"
-              style={{ marginTop: spacing.xs + 2, lineHeight: 22 }}
-            >
-              Create your personal identity on Voxora. It only takes a moment.
+          {/* Number badge */}
+          <View style={[styles.numberBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="call-outline" size={16} color={colors.accent} style={{ marginRight: 6 }} />
+            <AppText variant="subhead" weight="semibold">
+              Selected Number: {formatVoxoraNumber(reservedNumber)}
             </AppText>
           </View>
 
-          {/* Avatar Upload Section */}
-          <View style={styles.avatarSection}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handlePickAvatar}
-              style={styles.avatarContainer}
-            >
-              {/* Dashed Border Ring with Neutral Silhouette or Selected Image */}
-              {avatarUri ? (
-                <Image
-                  source={{ uri: avatarUri }}
-                  style={[
-                    styles.avatarRing,
-                    {
-                      width: 112,
-                      height: 112,
-                      borderRadius: 56,
-                      backgroundColor: colors.surface,
-                    },
-                  ]}
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.avatarRing,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      borderRadius: 56,
-                    },
-                  ]}
-                >
-                  <Ionicons name="person" size={48} color={colors.secondary} style={{ opacity: 0.6 }} />
-                </View>
-              )}
-
-              {/* Terracotta Camera Action Badge */}
-              <View
-                style={[
-                  styles.cameraBadge,
-                  {
-                    backgroundColor: colors.accent,
-                    borderColor: colors.bg,
-                    borderRadius: radii.full,
-                  },
-                ]}
-              >
-                <Ionicons name="camera" size={16} color="#FFFFFF" />
-              </View>
-            </TouchableOpacity>
-
-            {/* Label & Optional Pill */}
-            <View style={[styles.avatarLabelRow, { marginTop: spacing.md }]}>
-              <AppText variant="body" weight="semibold" color="text">
-                Add a profile photo
+          {/* Error Banner */}
+          {errorBanner ? (
+            <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.error }]}>
+              <Ionicons name="alert-circle-outline" size={20} color={colors.error} style={{ marginRight: 8 }} />
+              <AppText variant="caption" color="error" style={{ flex: 1 }}>
+                {errorBanner}
               </AppText>
-              <View
-                style={[
-                  styles.optionalPill,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    borderRadius: radii.full,
-                  },
-                ]}
-              >
-                <AppText variant="caption" color="secondary" weight="medium">
-                  Optional
-                </AppText>
-              </View>
             </View>
+          ) : null}
 
+          {/* Section 1: Security & Password */}
+          <View style={styles.sectionHeader}>
+            <AppText variant="title" weight="bold">
+              Set Your Password
+            </AppText>
             <AppText variant="caption" color="secondary" style={{ marginTop: 2 }}>
-              Tap to upload JPG or PNG
+              Used to sign in and encrypt your identity.
             </AppText>
           </View>
 
-          {/* Name Input Field */}
-          <View style={[styles.fieldGroup, { marginTop: spacing.xl }]}>
-            {/* Field Header */}
-            <View style={styles.fieldHeader}>
-              <AppText variant="subhead" weight="semibold" color="text">
-                Your name <AppText variant="subhead" weight="bold" color="accent">*</AppText>
-              </AppText>
-              <AppText variant="caption" color="secondary">
-                {displayName.length}/30
-              </AppText>
-            </View>
+          <AppInput
+            label="Password"
+            value={password}
+            onChangeText={(txt) => {
+              setPassword(txt);
+              setErrorBanner(null);
+            }}
+            placeholder="At least 8 characters"
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            leftIcon={<Ionicons name="lock-closed-outline" size={20} color={colors.secondary} />}
+            rightIcon={
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.secondary}
+                />
+              </TouchableOpacity>
+            }
+            containerStyle={{ marginBottom: spacing.md }}
+          />
 
-            {/* Input Box */}
-            <View
-              style={[
-                styles.inputWrapper,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: showError
-                    ? colors.error
-                    : isFocused
-                    ? colors.accent
-                    : colors.border,
-                  borderRadius: radii.xl,
-                },
-              ]}
-            >
-              <TextInput
-                value={displayName}
-                onChangeText={(t) => {
-                  setDisplayName(t);
-                  setHasInteracted(true);
-                }}
-                maxLength={30}
-                placeholder="Enter your name"
-                placeholderTextColor={colors.secondary}
-                style={[styles.textInput, { color: colors.text }]}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
-              />
+          <AppInput
+            label="Confirm Password"
+            value={confirmPassword}
+            onChangeText={(txt) => {
+              setConfirmPassword(txt);
+              setErrorBanner(null);
+            }}
+            placeholder="Re-enter password"
+            secureTextEntry={!showConfirm}
+            autoCapitalize="none"
+            leftIcon={<Ionicons name="shield-checkmark-outline" size={20} color={colors.secondary} />}
+            rightIcon={
+              <TouchableOpacity onPress={() => setShowConfirm(!showConfirm)}>
+                <Ionicons
+                  name={showConfirm ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.secondary}
+                />
+              </TouchableOpacity>
+            }
+            containerStyle={{ marginBottom: spacing.sm }}
+          />
 
-              {displayName.length > 0 ? (
-                <TouchableOpacity
-                  onPress={() => setDisplayName('')}
-                  activeOpacity={0.7}
-                  style={styles.clearBtn}
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.secondary} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
-            {/* Helper Info or Error */}
-            {showError ? (
-              <View style={[styles.infoRow, { marginTop: spacing.xs }]}>
-                <Ionicons name="alert-circle" size={14} color={colors.error} />
-                <AppText variant="caption" color="error" weight="medium" style={{ marginLeft: 4 }}>
-                  Please enter at least 2 characters.
-                </AppText>
-              </View>
-            ) : (
-              <View style={[styles.infoRow, { marginTop: spacing.xs }]}>
-                <Ionicons name="information-circle-outline" size={14} color={colors.secondary} />
-                <AppText variant="caption" color="secondary" style={{ marginLeft: 4 }}>
-                  This is how you'll appear to your contacts.
-                </AppText>
-              </View>
-            )}
+          {/* Inline Rule Checklist */}
+          <View style={[styles.rulesContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <RuleItem label="At least 8 characters (max 128)" met={isLenValid} />
+            <RuleItem label="Not a common easily guessed password" met={isNotCommon} />
+            <RuleItem label="Not equal to your phone number" met={isNotPhone} />
+            <RuleItem label="Passwords match" met={isMatch} />
           </View>
 
-          {/* Privacy & Next Step Card */}
-          <View
-            style={[
-              styles.infoCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radii.xl,
-                marginTop: spacing.xl,
-                padding: spacing.md + 2,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.cardIconBox,
-                {
-                  backgroundColor: isDark ? 'rgba(229, 139, 109, 0.12)' : 'rgba(217, 119, 87, 0.1)',
-                  borderRadius: radii.md,
-                },
-              ]}
-            >
-              <Ionicons name="lock-closed" size={16} color={colors.accent} />
+          {/* Zero-Knowledge Disclaimer */}
+          <View style={[styles.warningBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="warning-outline" size={18} color={colors.accent} style={{ marginRight: 8, marginTop: 1 }} />
+            <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
+              There is no password reset. If you lose this password, your number and messages cannot be recovered.
+            </AppText>
+          </View>
+
+          {/* Section 2: Public Profile */}
+          <View style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
+            <AppText variant="title" weight="bold">
+              Public Profile
+            </AppText>
+            <AppText variant="caption" color="secondary" style={{ marginTop: 2 }}>
+              Choose how you appear to others on Voxora.
+            </AppText>
+          </View>
+
+          <AppInput
+            label="Display Name *"
+            value={displayName}
+            onChangeText={(txt) => {
+              setDisplayName(txt.slice(0, 40));
+              setErrorBanner(null);
+            }}
+            placeholder="e.g. Alex"
+            helperText={`${displayName.length}/40 characters`}
+            containerStyle={{ marginBottom: spacing.md }}
+          />
+
+          <AppInput
+            label="About (Optional)"
+            value={about}
+            onChangeText={(txt) => setAbout(txt.slice(0, 140))}
+            placeholder="Available on Voxora"
+            helperText={`${about.length}/140 characters`}
+            containerStyle={{ marginBottom: spacing.lg }}
+          />
+
+          {/* Avatar Preview & Picker */}
+          <View style={styles.avatarSection}>
+            <View style={styles.avatarPreviewContainer}>
+              <Avatar
+                name={displayName || 'Voxora'}
+                imageUri={avatarTab === 'photo' && photoUri ? photoUri : undefined}
+                avatarDescriptor={currentDescriptor}
+                size="xl"
+              />
             </View>
-            <View style={{ flex: 1, marginLeft: spacing.md }}>
-              <AppText variant="subhead" weight="semibold" color="text">
-                Next: Private Number
-              </AppText>
-              <AppText variant="caption" color="secondary" style={{ marginTop: 2, lineHeight: 18 }}>
-                You will choose your anonymous Voxora identifier on the next step.
+
+            {/* Tab Selector */}
+            <View style={[styles.tabsRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <TouchableOpacity
+                onPress={() => setAvatarTab('initial')}
+                style={[
+                  styles.tabButton,
+                  avatarTab === 'initial' && { backgroundColor: colors.accent },
+                ]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'initial' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'initial' ? '#FFFFFF' : colors.text}
+                >
+                  Initials Color
+                </AppText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setAvatarTab('preset')}
+                style={[
+                  styles.tabButton,
+                  avatarTab === 'preset' && { backgroundColor: colors.accent },
+                ]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'preset' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'preset' ? '#FFFFFF' : colors.text}
+                >
+                  Preset Icon
+                </AppText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setAvatarTab('photo')}
+                style={[
+                  styles.tabButton,
+                  avatarTab === 'photo' && { backgroundColor: colors.accent },
+                ]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'photo' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'photo' ? '#FFFFFF' : colors.text}
+                >
+                  Local Photo
+                </AppText>
+              </TouchableOpacity>
+            </View>
+
+            {/* Options per tab */}
+            {avatarTab === 'initial' ? (
+              <View style={styles.colorGrid}>
+                {ALLOWED_AVATAR_COLORS.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setSelectedColor(c)}
+                    style={[
+                      styles.colorCircle,
+                      { backgroundColor: AVATAR_COLOR_MAP[c] || '#0D9488' },
+                      selectedColor === c && styles.selectedCircle,
+                    ]}
+                  >
+                    {selectedColor === c ? (
+                      <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                    ) : null}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {avatarTab === 'preset' ? (
+              <View style={styles.presetGrid}>
+                {ALLOWED_AVATAR_PRESETS.map((p) => {
+                  const item = AVATAR_PRESET_ICONS[p];
+                  const isSelected = selectedPreset === p;
+                  return (
+                    <TouchableOpacity
+                      key={p}
+                      onPress={() => setSelectedPreset(p)}
+                      style={[
+                        styles.presetCircle,
+                        { backgroundColor: item.bg },
+                        isSelected && styles.selectedCircle,
+                      ]}
+                    >
+                      <Ionicons name={item.icon} size={20} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {avatarTab === 'photo' ? (
+              <View style={{ alignItems: 'center', marginTop: 8 }}>
+                <AppButton
+                  title={photoUri ? 'Change Photo' : 'Select Photo from Gallery'}
+                  onPress={handlePickPhoto}
+                  variant="outline"
+                  size="sm"
+                  icon={<Ionicons name="image-outline" size={16} color={colors.accent} />}
+                />
+              </View>
+            ) : null}
+
+            {/* Public vs Local Photo Distinction Notice */}
+            <View style={[styles.distinctionNotice, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Ionicons name="information-circle-outline" size={16} color={colors.accent} style={{ marginRight: 6 }} />
+              <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
+                People who find you by number see your generated avatar. People you chat with see your photo.
               </AppText>
             </View>
+          </View>
+
+          {/* Submit Button */}
+          <View style={{ marginTop: spacing.xl, marginBottom: spacing.xl }}>
+            <AppButton
+              title="Create Account"
+              onPress={handleCreateAccount}
+              loading={loading}
+              disabled={!canSubmit}
+              fullWidth
+              size="lg"
+              variant="primary"
+            />
           </View>
         </ScrollView>
-
-        {/* Bottom Section: Continue Button + Legal Text + Android Bar */}
-        <View style={[styles.bottomSection, { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleContinue}
-            disabled={!isValid}
-            style={[
-              styles.continueBtn,
-              {
-                backgroundColor: colors.accent,
-                borderRadius: radii.xl,
-                opacity: isValid ? 1 : 0.4,
-              },
-            ]}
-          >
-            <AppText variant="bodyLg" weight="semibold" customColor="#FFFFFF">
-              Continue
-            </AppText>
-            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: spacing.xs }} />
-          </TouchableOpacity>
-
-          <AppText
-            variant="caption"
-            color="secondary"
-            align="center"
-            style={{ marginTop: spacing.sm, fontSize: 11 }}
-          >
-            By continuing, you agree to use Voxora responsibly.
-          </AppText>
-
-          <View
-            style={[
-              styles.androidIndicator,
-              {
-                backgroundColor: colors.text,
-                borderRadius: radii.full,
-                marginTop: spacing.md,
-              },
-            ]}
-          />
-        </View>
-      </View>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
+function RuleItem({ label, met }: { label: string; met: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.ruleRow}>
+      <Ionicons
+        name={met ? 'checkmark-circle' : 'ellipse-outline'}
+        size={16}
+        color={met ? colors.success : colors.secondary}
+        style={{ marginRight: 8 }}
+      />
+      <AppText variant="caption" customColor={met ? colors.text : colors.secondary}>
+        {label}
+      </AppText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'space-between',
+  content: {
+    flexGrow: 1,
   },
-  headerRow: {
+  numberBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  navBtn: {
-    width: 38,
-    height: 38,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginBottom: 16,
   },
-  navBtnSpacer: {
-    width: 38,
-    height: 38,
-  },
-  brandGroup: {
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  emblemBox: {
-    width: 24,
-    height: 24,
+    padding: 10,
+    borderRadius: 8,
     borderWidth: 1,
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    marginBottom: 14,
+  },
+  rulesContainer: {
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 12,
+    gap: 6,
+  },
+  ruleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+  },
+  warningBox: {
+    flexDirection: 'row',
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 16,
   },
   avatarSection: {
     alignItems: 'center',
-    marginVertical: 12,
-  },
-  avatarContainer: {
-    width: 112,
-    height: 112,
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarRing: {
-    width: 112,
-    height: 112,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cameraBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 36,
-    height: 36,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  optionalPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderWidth: 1,
-  },
-  fieldGroup: {
     width: '100%',
   },
-  fieldHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    marginBottom: 6,
+  avatarPreviewContainer: {
+    marginBottom: 16,
   },
-  inputWrapper: {
-    height: 54,
-    borderWidth: 1.5,
+  tabsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 3,
+    marginBottom: 14,
+    width: '100%',
   },
-  textInput: {
+  tabButton: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    paddingVertical: 0,
-  },
-  clearBtn: {
-    padding: 4,
-  },
-  infoRow: {
-    flexDirection: 'row',
+    paddingVertical: 6,
     alignItems: 'center',
-    paddingHorizontal: 4,
+    borderRadius: 16,
   },
-  infoCard: {
+  colorGrid: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderWidth: 1,
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+    marginBottom: 14,
   },
-  cardIconBox: {
-    width: 30,
-    height: 30,
+  colorCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
   },
-  bottomSection: {
-    width: '100%',
-    alignItems: 'center',
-  },
-  continueBtn: {
-    width: '100%',
-    height: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#E58B6D',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
+  selectedCircle: {
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
     elevation: 3,
   },
-  androidIndicator: {
-    width: 128,
-    height: 4,
-    opacity: 0.25,
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  presetCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  distinctionNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 12,
+    width: '100%',
   },
 });

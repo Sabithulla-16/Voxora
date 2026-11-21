@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { AppState, AppStateStatus } from 'react-native';
 import { SecureStorage, SecureSession } from '../storage/secureSession';
+import { accountScope } from '../accounts/accountScope';
 
 export type AutoLockTimeout = 'immediately' | '1_min' | '5_min' | '15_min' | '1_hour';
 
@@ -12,8 +13,19 @@ export interface SecuritySettings {
   hasPin: boolean;
 }
 
-const PIN_HASH_KEY = 'vox_app_lock_pin_hash';
-const PIN_SALT_KEY = 'vox_app_lock_pin_salt';
+function getPinKeys() {
+  const scope = accountScope.getActiveScope();
+  if (scope) {
+    return {
+      hashKey: scope.secureKeys.APP_LOCK_PIN_HASH,
+      saltKey: scope.secureKeys.APP_LOCK_PIN_SALT,
+    };
+  }
+  return {
+    hashKey: 'vox_app_lock_pin_hash',
+    saltKey: 'vox_app_lock_pin_salt',
+  };
+}
 
 const TIMEOUT_DURATIONS: Record<AutoLockTimeout, number> = {
   immediately: 0,
@@ -77,7 +89,8 @@ class SecurityService {
    * Checks if an App Lock PIN is configured in secure storage.
    */
   async hasPin(): Promise<boolean> {
-    const hash = await SecureStorage.getItem(PIN_HASH_KEY);
+    const keys = getPinKeys();
+    const hash = await SecureStorage.getItem(keys.hashKey);
     return !!hash;
   }
 
@@ -91,17 +104,19 @@ class SecurityService {
       salt += saltBytes[i].toString(16).padStart(2, '0');
     }
     const hash = await this.hashPin(pin, salt);
-    await SecureStorage.setItem(PIN_SALT_KEY, salt);
-    await SecureStorage.setItem(PIN_HASH_KEY, hash);
+    const keys = getPinKeys();
+    await SecureStorage.setItem(keys.saltKey, salt);
+    await SecureStorage.setItem(keys.hashKey, hash);
   }
 
   /**
    * Verifies the provided PIN against the securely stored hash.
    */
   async verifyPin(pin: string): Promise<boolean> {
+    const keys = getPinKeys();
     const [salt, storedHash] = await Promise.all([
-      SecureStorage.getItem(PIN_SALT_KEY),
-      SecureStorage.getItem(PIN_HASH_KEY),
+      SecureStorage.getItem(keys.saltKey),
+      SecureStorage.getItem(keys.hashKey),
     ]);
     if (!salt || !storedHash) return false;
     const computedHash = await this.hashPin(pin, salt);
@@ -112,9 +127,10 @@ class SecurityService {
    * Deletes the PIN and salt from SecureStorage.
    */
   async removePin(): Promise<void> {
+    const keys = getPinKeys();
     await Promise.all([
-      SecureStorage.removeItem(PIN_SALT_KEY),
-      SecureStorage.removeItem(PIN_HASH_KEY),
+      SecureStorage.removeItem(keys.saltKey),
+      SecureStorage.removeItem(keys.hashKey),
     ]);
     this.unlock();
   }
@@ -126,7 +142,7 @@ class SecurityService {
   async getDeviceFingerprint(): Promise<string> {
     try {
       const session = await SecureSession.getSession();
-      const rawSeed = (session?.deviceSecret || '') + ':' + (session?.number || 'voxora-guest');
+      const rawSeed = (session?.refreshToken?.slice(-16) || '') + ':' + (session?.number || 'voxora-guest');
       const hash = await Crypto.digestStringAsync(
         Crypto.CryptoDigestAlgorithm.SHA256,
         rawSeed || 'voxora-seed-fallback'
@@ -253,6 +269,17 @@ class SecurityService {
         l(this.isLocked);
       } catch {}
     });
+  }
+
+  /**
+   * Resets security state and clears lock listeners when active account changes.
+   */
+  reset(): void {
+    this.unlock();
+    this.listeners.clear();
+    this.appLockEnabled = false;
+    this.isSystemPickerActive = false;
+    this.lastBackgroundTime = null;
   }
 
   destroy(): void {

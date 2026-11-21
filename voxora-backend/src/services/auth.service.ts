@@ -24,11 +24,11 @@ export class AuthService {
   constructor(private db: IDatabase) {}
 
   /**
-   * Hashes a high-entropy secret using Argon2id.
-   * Never logs the secret or the hash.
+   * Hashes a password using Argon2id.
+   * Never logs the password or the hash.
    */
-  async hashSecret(secret: string): Promise<string> {
-    return argon2.hash(secret, {
+  async hashPassword(password: string): Promise<string> {
+    return argon2.hash(password, {
       type: argon2.argon2id,
       memoryCost: 65536, // 64 MB
       timeCost: 3,
@@ -37,11 +37,11 @@ export class AuthService {
   }
 
   /**
-   * Verifies an Argon2id hash against a secret.
+   * Verifies an Argon2id hash against a password in constant time.
    */
-  async verifySecret(hash: string, secret: string): Promise<boolean> {
+  async verifyPassword(hash: string, password: string): Promise<boolean> {
     try {
-      return await argon2.verify(hash, secret);
+      return await argon2.verify(hash, password);
     } catch {
       return false;
     }
@@ -51,12 +51,24 @@ export class AuthService {
    * Timing attack mitigation: runs a verification against a dummy Argon2id hash
    * when an unknown number is queried so response times remain indistinguishable.
    */
-  async verifyDummySecret(secret: string): Promise<void> {
+  async verifyDummyPassword(password: string): Promise<void> {
     try {
-      await argon2.verify(AuthService.DUMMY_HASH, secret);
+      await argon2.verify(AuthService.DUMMY_HASH, password);
     } catch {
       // Ignore
     }
+  }
+
+  async hashSecret(secret: string): Promise<string> {
+    return this.hashPassword(secret);
+  }
+
+  async verifySecret(hash: string, secret: string): Promise<boolean> {
+    return this.verifyPassword(hash, secret);
+  }
+
+  async verifyDummySecret(secret: string): Promise<void> {
+    return this.verifyDummyPassword(secret);
   }
 
   /**

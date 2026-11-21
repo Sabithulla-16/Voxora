@@ -93,6 +93,8 @@ const ConversationRow = memo(({ item, onPress, colors, radii, spacing }: Convers
         <Avatar
           name={item.name}
           imageUri={item.avatarUri}
+          avatarKind={item.avatarKind}
+          avatarValue={item.avatarValue}
           size={48}
         />
         {item.isOnline ? (

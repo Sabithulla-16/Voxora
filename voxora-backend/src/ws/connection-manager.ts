@@ -159,6 +159,27 @@ export class ConnectionManager {
   }
 
   /**
+   * Closes all active WebSocket connections for a user.
+   * Default code 4003: "Signed in on another device".
+   */
+  closeSocketsForUser(userNumber: string, code = 4003, reason = 'Signed in on another device'): void {
+    const set = this.getSockets(userNumber);
+    if (!set || set.size === 0) return;
+
+    for (const ctx of Array.from(set)) {
+      if (ctx.tokenExpTimeout) {
+        clearTimeout(ctx.tokenExpTimeout);
+      }
+      try {
+        ctx.socket.close(code, reason);
+      } catch {
+        // Socket may already be closed
+      }
+      this.unregister(userNumber, ctx);
+    }
+  }
+
+  /**
    * Returns true if the user currently has at least one active connection
    * that is alive and socket is open.
    */

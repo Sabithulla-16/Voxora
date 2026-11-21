@@ -30,7 +30,8 @@ describe('Number Lookup Endpoint (GET /v1/numbers/:number)', () => {
       url: '/v1/auth/register',
       payload: {
         number: registeredNumber,
-        secret: validSecret,
+        password: 'ValidPassword123!',
+        displayName: 'Registered User',
         reservationToken: reserveBody.reservationToken,
       },
     });
@@ -75,9 +76,12 @@ describe('Number Lookup Endpoint (GET /v1/numbers/:number)', () => {
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.payload);
-    expect(body).toEqual({ exists: true });
-    // Must NOT leak secret_hash, fcm_token, or last_seen
+    expect(body.exists).toBe(true);
+    expect(body.profile).toBeDefined();
+    expect(body.profile.displayName).toBe('Registered User');
+    // Must NOT leak secret_hash, password_hash, fcm_token, or last_seen
     expect(body.secret_hash).toBeUndefined();
+    expect(body.password_hash).toBeUndefined();
     expect(body.fcm_token).toBeUndefined();
     expect(body.last_seen).toBeUndefined();
   });

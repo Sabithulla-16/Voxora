@@ -371,6 +371,13 @@ class MessagesRepository implements IMessagesRepository {
       listeners.delete(listener);
     };
   }
+
+  /**
+   * Resets in-memory listeners when the active account changes.
+   */
+  reset(): void {
+    listeners.clear();
+  }
 }
 
 export const messagesRepository = new MessagesRepository();

@@ -7,7 +7,6 @@ import {
   FlatList,
   ActivityIndicator,
   Platform,
-  Alert,
   KeyboardAvoidingView,
   Keyboard,
   TextInput,
@@ -24,7 +23,8 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Screen, AppText, VoiceMessageBubble } from '../../src/components';
+import { Screen, AppText, VoiceMessageBubble, Avatar } from '../../src/components';
+import { showDialog, confirm } from '../../src/components/feedback';
 import { voiceRecorder, RecorderState } from '../../src/services/audio/voiceRecorder';
 import { voicePlayer } from '../../src/services/audio/voicePlayer';
 import { formatAudioDuration } from '../../src/services/audio/waveformUtils';
@@ -37,11 +37,13 @@ import { conversationsRepository } from '../../src/database/repositories/convers
 import { attachmentsRepository } from '../../src/database/repositories/attachmentsRepository';
 import { mediaTransport } from '../../src/services/media/mediaTransport';
 import { securityService } from '../../src/services/security/securityService';
+import { accountScope } from '../../src/services/accounts/accountScope';
 import { Attachment } from '../../src/types/attachment';
 import { wsTransport } from '../../src/services/messaging/wsTransport';
 import { presenceService, PresenceInfo, formatLastSeen } from '../../src/services/presence/presenceService';
 import { linkPreviewService } from '../../src/services/preview/linkPreviewService';
 import { apiClient } from '../../src/services/api/client';
+import { NumbersApi } from '../../src/services/api/numbers';
 import { Message } from '../../src/types/message';
 import { Contact } from '../../src/types';
 
@@ -795,6 +797,7 @@ export default function IndividualChatScreen() {
   }, []);
 
   const [contact, setContact] = useState<Contact | null>(null);
+  const [serverProfile, setServerProfile] = useState<{ displayName: string | null; about: string | null; avatar?: any } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [highlightedId, setHighlightedId] = useState<string | null>(params.highlightMessageId || null);
   const [isLoading, setIsLoading] = useState(true);
@@ -858,6 +861,15 @@ export default function IndividualChatScreen() {
     if (!contactNumber) return;
     contactsRepository.getContact(contactNumber).then((found) => {
       setContact(found);
+      if (!found) {
+        NumbersApi.lookupNumber(contactNumber)
+          .then((res) => {
+            if (res.exists && res.profile) {
+              setServerProfile(res.profile);
+            }
+          })
+          .catch(() => {});
+      }
     });
   }, [contactNumber]);
 
@@ -1135,15 +1147,16 @@ export default function IndividualChatScreen() {
     }
   }, [conversationId]);
 
-  // Contact display name and initials
+  // Contact display name and initials (Precedence: saved contact nickname > server profile name > formatted number)
   const displayName = useMemo(() => {
     if (contact?.name) return contact.name;
+    if (serverProfile?.displayName) return serverProfile.displayName;
     const digits = contactNumber.replace(/\D/g, '');
     if (digits.length === 10) {
       return `+91 ${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
     }
     return contactNumber || 'Conversation';
-  }, [contact, contactNumber]);
+  }, [contact, serverProfile, contactNumber]);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -1197,49 +1210,39 @@ export default function IndividualChatScreen() {
   }, [router, contactNumber]);
 
   // Block / Unblock Contact
-  const handleToggleBlock = useCallback(() => {
+  const handleToggleBlock = useCallback(async () => {
     setIsOverflowVisible(false);
     if (isContactBlocked) {
-      Alert.alert(
-        'Unblock Contact',
-        `Unblock ${displayName}? You will be able to send and receive messages with this contact.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Unblock',
-            onPress: async () => {
-              try {
-                await blockedRepository.unblock(contactNumber);
-                setIsContactBlocked(false);
-                showToast(`${displayName} unblocked`);
-              } catch {
-                showToast('Failed to unblock contact');
-              }
-            },
-          },
-        ]
-      );
+      const ok = await confirm({
+        title: 'Unblock Contact',
+        message: `Unblock ${displayName}? You will be able to send and receive messages with this contact.`,
+        confirmLabel: 'Unblock',
+        cancelLabel: 'Cancel',
+      });
+      if (!ok) return;
+      try {
+        await blockedRepository.unblock(contactNumber);
+        setIsContactBlocked(false);
+        showToast(`${displayName} unblocked`);
+      } catch {
+        showToast('Failed to unblock contact');
+      }
     } else {
-      Alert.alert(
-        'Block Contact',
-        `Block ${displayName}? Blocked contacts cannot call or send you messages.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Block',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                await blockedRepository.block(contactNumber);
-                setIsContactBlocked(true);
-                showToast(`${displayName} blocked`);
-              } catch {
-                showToast('Failed to block contact');
-              }
-            },
-          },
-        ]
-      );
+      const ok = await confirm({
+        title: 'Block Contact',
+        message: `Block ${displayName}? Blocked contacts cannot call or send you messages.`,
+        confirmLabel: 'Block',
+        destructive: true,
+        cancelLabel: 'Cancel',
+      });
+      if (!ok) return;
+      try {
+        await blockedRepository.block(contactNumber);
+        setIsContactBlocked(true);
+        showToast(`${displayName} blocked`);
+      } catch {
+        showToast('Failed to block contact');
+      }
     }
   }, [isContactBlocked, displayName, contactNumber, showToast]);
 
@@ -1507,27 +1510,27 @@ export default function IndividualChatScreen() {
   }, [selectedMessage, closeActionsSheet, router, contactNumber]);
 
   // Action: Delete Message
-  const handleDeleteMessage = useCallback(() => {
+  const handleDeleteMessage = useCallback(async () => {
     if (!selectedMessage) return;
     const msgId = selectedMessage.id;
     closeActionsSheet();
 
-    Alert.alert('Delete message?', 'This message will be deleted for you on this device.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const att = attachmentsMap[msgId];
-          if (att?.localPath) {
-            await FileSystem.deleteAsync(att.localPath, { idempotent: true }).catch(() => {});
-          }
-          await messagesRepository.deleteMessage(msgId);
-          setMessages((prev) => prev.filter((m) => m.id !== msgId));
-          showToast('Message deleted');
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: 'Delete Message?',
+      message: 'This message will be deleted for you on this device.',
+      confirmLabel: 'Delete',
+      destructive: true,
+      cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+
+    const att = attachmentsMap[msgId];
+    if (att?.localPath) {
+      await FileSystem.deleteAsync(att.localPath, { idempotent: true }).catch(() => {});
+    }
+    await messagesRepository.deleteMessage(msgId);
+    setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    showToast('Message deleted');
   }, [selectedMessage, attachmentsMap, closeActionsSheet, showToast]);
 
   // Action: Save to Device
@@ -1575,7 +1578,10 @@ export default function IndividualChatScreen() {
         showToast(`Saved to ${att.fileName}`);
       }
     } catch (err: any) {
-      Alert.alert('Save Failed', err?.message || 'Could not save file to device');
+      showDialog({
+        title: 'Save Failed',
+        message: err?.message || 'Could not save file to device',
+      });
     }
   }, [selectedMessage, attachmentsMap, closeActionsSheet, showToast]);
 
@@ -1603,7 +1609,10 @@ export default function IndividualChatScreen() {
               (a: any) => a.type === 'video' || a.mimeType?.startsWith('video/')
             );
             if (hasVideo) {
-              Alert.alert('Notice', "Video isn't supported yet");
+              showDialog({
+                title: 'Notice',
+                message: "Video isn't supported yet",
+              });
               return;
             }
 
@@ -1625,13 +1634,19 @@ export default function IndividualChatScreen() {
             }
           }
         } catch (err: any) {
-          Alert.alert('Error', err?.message || 'Failed to select photo');
+          showDialog({
+            title: 'Photo Selection Failed',
+            message: err?.message || 'Failed to select photo',
+          });
         }
       } else if (type === 'camera') {
         try {
           const { status } = await ImagePicker.requestCameraPermissionsAsync();
           if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Camera permission is required to capture photos.');
+            showDialog({
+              title: 'Permission Denied',
+              message: 'Camera permission is required to capture photos.',
+            });
             return;
           }
           const result = await securityService.withSystemPicker(() =>
@@ -1660,7 +1675,10 @@ export default function IndividualChatScreen() {
             }
           }
         } catch (err: any) {
-          Alert.alert('Error', err?.message || 'Camera error');
+          showDialog({
+            title: 'Camera Error',
+            message: err?.message || 'Camera error',
+          });
         }
       } else if (type === 'document') {
         try {
@@ -1703,7 +1721,10 @@ export default function IndividualChatScreen() {
 
             const isVideo = ['.mp4', '.mov', '.avi', '.mkv', '.webm', '.m4v'].includes(ext);
             if (isVideo) {
-              Alert.alert('Notice', "Video isn't supported yet");
+              showDialog({
+                title: 'Notice',
+                message: "Video isn't supported yet",
+              });
               return;
             }
 
@@ -1719,7 +1740,8 @@ export default function IndividualChatScreen() {
             let permanentLocalUri = pickedFile.uri;
             if (pickedFile.uri.startsWith('content://')) {
               const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-              const destDir = `${FileSystem.documentDirectory}media/${conversationId}/`;
+              const scope = accountScope.getActiveScope();
+              const destDir = scope ? `${scope.mediaDirectory}${conversationId}/` : `${FileSystem.documentDirectory}media/${conversationId}/`;
               await FileSystem.makeDirectoryAsync(destDir, { intermediates: true }).catch(() => {});
               const finalPath = `${destDir}${Date.now()}_${safeName}`;
               await FileSystem.copyAsync({
@@ -1744,7 +1766,10 @@ export default function IndividualChatScreen() {
             }
           }
         } catch (err: any) {
-          Alert.alert('Error', err?.message || 'Failed to select document');
+          showDialog({
+            title: 'Document Selection Failed',
+            message: err?.message || 'Failed to select document',
+          });
         }
       }
     },
@@ -1833,7 +1858,7 @@ export default function IndividualChatScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView
-        style={{ flex: 1, paddingBottom: Platform.OS === 'android' ? keyboardHeight : 0 }}
+        style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
@@ -1858,9 +1883,13 @@ export default function IndividualChatScreen() {
               style={styles.profileTrigger}
             >
               <View style={styles.avatarWrap}>
-                <View style={[styles.avatarCircle, { backgroundColor: colors.accent }]}>
-                  <Text style={styles.avatarInitials}>{displayInitials}</Text>
-                </View>
+                <Avatar
+                  name={displayName}
+                  imageUri={contact?.avatarUri}
+                  avatarKind={contact?.avatarKind || serverProfile?.avatar?.kind}
+                  avatarValue={contact?.avatarValue || serverProfile?.avatar?.value}
+                  size={36}
+                />
                 {presence.online && !presence.isTyping ? (
                   <View
                     style={[
@@ -1977,6 +2006,8 @@ export default function IndividualChatScreen() {
             data={messages}
             extraData={attachmentsMap}
             inverted
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
             removeClippedSubviews={Platform.OS === 'android'}

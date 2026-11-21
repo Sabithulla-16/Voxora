@@ -7,7 +7,6 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
-  Alert,
   Modal,
   Share,
   BackHandler,
@@ -15,10 +14,11 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText } from '../../src/components';
+import { Screen, AppText, Avatar } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { blockedRepository } from '../../src/database/repositories/blockedRepository';
+import { NumbersApi } from '../../src/services/api/numbers';
 import { Contact } from '../../src/types';
 
 const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -30,6 +30,7 @@ export default function ContactProfileScreen() {
   const { colors, spacing, radii, isDark } = useTheme();
 
   const [contact, setContact] = useState<Contact | null>(null);
+  const [serverProfile, setServerProfile] = useState<{ displayName: string | null; about: string | null; avatar?: any } | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -53,6 +54,15 @@ export default function ContactProfileScreen() {
         setEditedName(found.name);
       } else {
         setEditedName('');
+        // If not in local contacts, look up public profile from registry
+        try {
+          const res = await NumbersApi.lookupNumber(rawNumber);
+          if (res.exists && res.profile) {
+            setServerProfile(res.profile);
+          }
+        } catch {
+          // Ignore lookup errors
+        }
       }
 
       const blocked = await blockedRepository.isBlocked(rawNumber);
@@ -87,15 +97,9 @@ export default function ContactProfileScreen() {
     return rawNumber;
   }, [contact, rawNumber]);
 
-  const displayName = contact?.name || formattedNumber;
-  const displayInitials = useMemo(() => {
-    if (contact?.avatarInitials) return contact.avatarInitials;
-    if (contact?.name) {
-      const parts = contact.name.trim().split(' ');
-      return (parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : parts[0].slice(0, 2)).toUpperCase();
-    }
-    return 'VU';
-  }, [contact]);
+  // Precedence: saved local contact nickname > server profile name > formatted number
+  const displayName = contact?.name || serverProfile?.displayName || formattedNumber;
+  const statusQuote = contact?.about || contact?.status || serverProfile?.about || 'Available on Voxora';
 
   // Copy phone number
   const handleCopyNumber = useCallback(async () => {
@@ -253,17 +257,13 @@ export default function ContactProfileScreen() {
         <View style={styles.heroSection}>
           {/* Large Avatar with Verified Registry Badge */}
           <View style={styles.avatarContainer}>
-            <View
-              style={[
-                styles.largeAvatar,
-                {
-                  backgroundColor: colors.accent,
-                  borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-                },
-              ]}
-            >
-              <Text style={styles.largeAvatarText}>{displayInitials}</Text>
-            </View>
+            <Avatar
+              name={displayName}
+              imageUri={contact?.avatarUri}
+              avatarKind={contact?.avatarKind || serverProfile?.avatar?.kind}
+              avatarValue={contact?.avatarValue || serverProfile?.avatar?.value}
+              size={84}
+            />
 
             {/* Verified Registry Match Badge */}
             <View
@@ -315,7 +315,7 @@ export default function ContactProfileScreen() {
             >
               <View style={[styles.statusDot, { backgroundColor: '#10B981' }]} />
               <Text style={[styles.statusText, { color: colors.secondary }]}>
-                "{contact?.status || 'Designing quiet interfaces'}"
+                "{statusQuote}"
               </Text>
             </View>
           )}

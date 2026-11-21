@@ -4,7 +4,8 @@ import { config } from '../config.js';
 
 export interface VoxNumberRow {
   number: string;
-  secret_hash: string | null;
+  password_hash?: string | null;
+  secret_hash?: string | null;
   fcm_token: string | null;
   status: 'available' | 'reserved' | 'taken' | 'retired';
   reserved_until: Date | null;
@@ -13,6 +14,11 @@ export interface VoxNumberRow {
   created_at: Date;
   last_seen: Date;
   discoverable?: boolean;
+  display_name?: string | null;
+  about?: string | null;
+  avatar_kind?: 'initial' | 'preset' | null;
+  avatar_value?: string | null;
+  profile_updated_at?: Date | null;
 }
 
 export interface RefreshTokenRow {
@@ -60,6 +66,27 @@ export interface PrivacySettingsRow {
   online_visibility: 'everyone' | 'same_as_last_seen';
   typing_enabled: boolean;
   discoverable: boolean;
+  profile_visibility: 'everyone' | 'nobody';
+}
+
+export interface UserProfile {
+  displayName: string;
+  about: string;
+  avatar: {
+    kind: 'initial' | 'preset';
+    value: string;
+  };
+  updatedAt: Date;
+}
+
+export interface RegisterNumberParams {
+  number: string;
+  passwordHash: string;
+  tokenHash?: string;
+  displayName?: string;
+  about?: string;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
 }
 
 export type MediaBlobStatus = 'pending' | 'ready' | 'delivered' | 'expired' | 'dropped';
@@ -95,7 +122,12 @@ export interface IDatabase {
   cleanupExpiredReservations(): Promise<number>;
   countActiveReservationsByIp(ip: string): Promise<number>;
   getNumber(number: string): Promise<VoxNumberRow | null>;
-  registerNumber(number: string, secretHash: string, tokenHash?: string): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }>;
+  registerNumber(
+    numberOrParams: string | RegisterNumberParams,
+    secretHash?: string,
+    tokenHash?: string
+  ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }>;
+  updatePassword(number: string, passwordHash: string): Promise<boolean>;
   updateFcmToken(number: string, fcmToken: string | null): Promise<boolean>;
   updateLastSeen(number: string, date?: Date): Promise<void>;
   getLastSeen(number: string): Promise<Date | null>;
@@ -105,6 +137,7 @@ export interface IDatabase {
   getRefreshToken(tokenHash: string): Promise<RefreshTokenRow | null>;
   rotateRefreshToken(oldTokenHash: string, newTokenHash: string, newExpiresAt: Date): Promise<RefreshTokenRow | null>;
   revokeTokenFamily(familyId: string): Promise<void>;
+  revokeAllRefreshTokensForNumber(number: string): Promise<void>;
 
   // Message Queue
   enqueueMessage(item: EnqueueMessageRow): Promise<MessageQueueRow | null>;
@@ -126,6 +159,8 @@ export interface IDatabase {
   updatePrivacy(number: string, privacy: { discoverable?: boolean }): Promise<{ discoverable: boolean } | null>;
   getPrivacySettings(number: string): Promise<PrivacySettingsRow | null>;
   updatePrivacySettings(number: string, updates: Partial<Omit<PrivacySettingsRow, 'number'>>): Promise<PrivacySettingsRow | null>;
+  updateProfile(number: string, profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }): Promise<UserProfile | null>;
+  getProfile(number: string): Promise<UserProfile | null>;
   logout(number: string, refreshToken?: string): Promise<void>;
 
   // Media Blobs
@@ -299,7 +334,8 @@ export class PostgresDatabase implements IDatabase {
     const row = result.rows[0];
     return {
       number: row.number,
-      secret_hash: row.secret_hash,
+      password_hash: row.password_hash ?? null,
+      secret_hash: row.secret_hash ?? null,
       fcm_token: row.fcm_token,
       status: row.status,
       reserved_until: row.reserved_until ? new Date(row.reserved_until) : null,
@@ -308,14 +344,39 @@ export class PostgresDatabase implements IDatabase {
       created_at: new Date(row.created_at),
       last_seen: new Date(row.last_seen),
       discoverable: row.discoverable !== false,
+      display_name: row.display_name ?? null,
+      about: row.about ?? null,
+      avatar_kind: row.avatar_kind ?? null,
+      avatar_value: row.avatar_value ?? null,
+      profile_updated_at: row.profile_updated_at ? new Date(row.profile_updated_at) : null,
     };
   }
 
   async registerNumber(
-    number: string,
-    secretHash: string,
+    numberOrParams: string | RegisterNumberParams,
+    secretHash?: string,
     tokenHash?: string
   ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }> {
+    const params: RegisterNumberParams =
+      typeof numberOrParams === 'object'
+        ? numberOrParams
+        : {
+            number: numberOrParams,
+            passwordHash: secretHash!,
+            tokenHash,
+            displayName: numberOrParams,
+          };
+
+    const {
+      number,
+      passwordHash,
+      tokenHash: actualTokenHash,
+      displayName = 'Voxora User',
+      about = '',
+      avatarKind = 'initial',
+      avatarValue = 'teal',
+    } = params;
+
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -333,11 +394,17 @@ export class PostgresDatabase implements IDatabase {
       );
 
       if (selectResult.rows.length === 0) {
-        if (!tokenHash) {
+        if (!actualTokenHash) {
           await client.query(
-            `INSERT INTO vox_numbers (number, status, secret_hash, created_at, last_seen, discoverable)
-             VALUES ($1, 'taken', $2, NOW(), NOW(), true)`,
-            [number, secretHash]
+            `INSERT INTO vox_numbers (number, status, password_hash, display_name, about, avatar_kind, avatar_value, profile_updated_at, created_at, last_seen, discoverable)
+             VALUES ($1, 'taken', $2, $3, $4, $5, $6, NOW(), NOW(), NOW(), true)`,
+            [number, passwordHash, displayName, about, avatarKind, avatarValue]
+          );
+          await client.query(
+            `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
+             VALUES ($1, 'everyone', 'everyone', true, true, 'everyone')
+             ON CONFLICT (number) DO NOTHING`,
+            [number]
           );
           await client.query('COMMIT');
           return { success: true };
@@ -358,7 +425,7 @@ export class PostgresDatabase implements IDatabase {
         return { success: false, reason: 'RESERVATION_EXPIRED' };
       }
 
-      if (tokenHash && row.reservation_token_hash !== tokenHash) {
+      if (actualTokenHash && row.reservation_token_hash !== actualTokenHash) {
         await client.query('ROLLBACK');
         return { success: false, reason: 'INVALID_TOKEN' };
       }
@@ -366,12 +433,24 @@ export class PostgresDatabase implements IDatabase {
       await client.query(
         `UPDATE vox_numbers 
          SET status = 'taken', 
-             secret_hash = $1, 
+             password_hash = $1, 
+             display_name = $2,
+             about = $3,
+             avatar_kind = $4,
+             avatar_value = $5,
+             profile_updated_at = NOW(),
              reserved_until = NULL, 
              reservation_token_hash = NULL,
              last_seen = NOW() 
-         WHERE number = $2`,
-        [secretHash, row.number]
+         WHERE number = $6`,
+        [passwordHash, displayName, about, avatarKind, avatarValue, row.number]
+      );
+
+      await client.query(
+        `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
+         VALUES ($1, 'everyone', 'everyone', true, true, 'everyone')
+         ON CONFLICT (number) DO NOTHING`,
+        [row.number]
       );
 
       await client.query('COMMIT');
@@ -382,6 +461,21 @@ export class PostgresDatabase implements IDatabase {
     } finally {
       client.release();
     }
+  }
+
+  async updatePassword(number: string, passwordHash: string): Promise<boolean> {
+    const res = await this.pool.query(
+      `UPDATE vox_numbers SET password_hash = $1 WHERE number = $2 AND status = 'taken'`,
+      [passwordHash, number]
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async revokeAllRefreshTokensForNumber(number: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE refresh_tokens SET revoked_at = NOW() WHERE number = $1 AND revoked_at IS NULL`,
+      [number]
+    );
   }
 
   async updateFcmToken(number: string, fcmToken: string | null): Promise<boolean> {
@@ -718,15 +812,15 @@ export class PostgresDatabase implements IDatabase {
     if (!acc) return null;
 
     const res = await this.pool.query(
-      'SELECT number, last_seen_visibility, online_visibility, typing_enabled, discoverable FROM privacy_settings WHERE number = $1',
+      'SELECT number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility FROM privacy_settings WHERE number = $1',
       [number]
     );
     if (res.rows.length === 0) {
       const ins = await this.pool.query(
-        `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable)
-         VALUES ($1, 'everyone', 'everyone', true, $2)
+        `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
+         VALUES ($1, 'everyone', 'everyone', true, $2, 'everyone')
          ON CONFLICT (number) DO UPDATE SET number = EXCLUDED.number
-         RETURNING number, last_seen_visibility, online_visibility, typing_enabled, discoverable`,
+         RETURNING number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility`,
         [number, acc.discoverable]
       );
       const row = ins.rows[0];
@@ -736,6 +830,7 @@ export class PostgresDatabase implements IDatabase {
         online_visibility: row.online_visibility,
         typing_enabled: row.typing_enabled,
         discoverable: row.discoverable,
+        profile_visibility: row.profile_visibility || 'everyone',
       };
     }
     const row = res.rows[0];
@@ -745,6 +840,7 @@ export class PostgresDatabase implements IDatabase {
       online_visibility: row.online_visibility,
       typing_enabled: row.typing_enabled,
       discoverable: row.discoverable,
+      profile_visibility: row.profile_visibility || 'everyone',
     };
   }
 
@@ -760,17 +856,19 @@ export class PostgresDatabase implements IDatabase {
       online_visibility: updates.online_visibility ?? current.online_visibility,
       typing_enabled: updates.typing_enabled ?? current.typing_enabled,
       discoverable: updates.discoverable ?? current.discoverable,
+      profile_visibility: updates.profile_visibility ?? current.profile_visibility,
     };
 
     await this.pool.query(
-      `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (number) DO UPDATE
        SET last_seen_visibility = EXCLUDED.last_seen_visibility,
            online_visibility = EXCLUDED.online_visibility,
            typing_enabled = EXCLUDED.typing_enabled,
-           discoverable = EXCLUDED.discoverable`,
-      [number, next.last_seen_visibility, next.online_visibility, next.typing_enabled, next.discoverable]
+           discoverable = EXCLUDED.discoverable,
+           profile_visibility = EXCLUDED.profile_visibility`,
+      [number, next.last_seen_visibility, next.online_visibility, next.typing_enabled, next.discoverable, next.profile_visibility]
     );
 
     if (updates.discoverable !== undefined) {
@@ -780,13 +878,63 @@ export class PostgresDatabase implements IDatabase {
     return { number, ...next };
   }
 
+  async getProfile(number: string): Promise<UserProfile | null> {
+    const res = await this.pool.query(
+      `SELECT display_name, about, avatar_kind, avatar_value, profile_updated_at 
+       FROM vox_numbers 
+       WHERE number = $1 AND status = 'taken'`,
+      [number]
+    );
+    if (res.rows.length === 0) return null;
+    const row = res.rows[0];
+    return {
+      displayName: row.display_name || '',
+      about: row.about || '',
+      avatar: {
+        kind: (row.avatar_kind as any) || 'initial',
+        value: row.avatar_value || 'teal',
+      },
+      updatedAt: row.profile_updated_at ? new Date(row.profile_updated_at) : new Date(),
+    };
+  }
+
+  async updateProfile(
+    number: string,
+    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }
+  ): Promise<UserProfile | null> {
+    const res = await this.pool.query(
+      `UPDATE vox_numbers 
+       SET display_name = $1, 
+           about = $2, 
+           avatar_kind = $3, 
+           avatar_value = $4, 
+           profile_updated_at = NOW() 
+       WHERE number = $5 AND status = 'taken'
+       RETURNING display_name, about, avatar_kind, avatar_value, profile_updated_at`,
+      [profile.displayName, profile.about ?? '', profile.avatarKind ?? 'initial', profile.avatarValue ?? 'teal', number]
+    );
+    if (res.rows.length === 0) return null;
+    const row = res.rows[0];
+    return {
+      displayName: row.display_name || '',
+      about: row.about || '',
+      avatar: {
+        kind: (row.avatar_kind as any) || 'initial',
+        value: row.avatar_value || 'teal',
+      },
+      updatedAt: new Date(row.profile_updated_at),
+    };
+  }
+
   async deleteAccount(number: string): Promise<boolean> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const res = await client.query(
         `UPDATE vox_numbers 
-         SET status = 'retired', secret_hash = NULL, fcm_token = NULL, discoverable = false, reserved_until = NULL 
+         SET status = 'retired', password_hash = NULL, secret_hash = NULL, fcm_token = NULL,
+             display_name = NULL, about = '', avatar_kind = 'initial', avatar_value = 'teal',
+             profile_updated_at = NOW(), discoverable = false, reserved_until = NULL 
          WHERE number = $1 AND status = 'taken'`,
         [number]
       );
@@ -797,6 +945,7 @@ export class PostgresDatabase implements IDatabase {
       await client.query(`DELETE FROM refresh_tokens WHERE number = $1`, [number]);
       await client.query(`DELETE FROM message_queue WHERE sender_number = $1 OR recipient_number = $1`, [number]);
       await client.query(`DELETE FROM blocks WHERE blocker_number = $1 OR blocked_number = $1`, [number]);
+      await client.query(`DELETE FROM privacy_settings WHERE number = $1`, [number]);
 
       await client.query('COMMIT');
       return true;
@@ -1174,7 +1323,8 @@ export class MemoryDatabase implements IDatabase {
     const row = this.numbers.get(key)!;
     return {
       number: row.number,
-      secret_hash: row.secret_hash,
+      password_hash: row.password_hash ?? null,
+      secret_hash: row.secret_hash ?? null,
       fcm_token: row.fcm_token,
       status: row.status,
       reserved_until: row.reserved_until ? new Date(row.reserved_until) : null,
@@ -1183,22 +1333,48 @@ export class MemoryDatabase implements IDatabase {
       created_at: new Date(row.created_at),
       last_seen: new Date(row.last_seen),
       discoverable: row.discoverable !== false,
+      display_name: row.display_name ?? null,
+      about: row.about ?? null,
+      avatar_kind: row.avatar_kind ?? null,
+      avatar_value: row.avatar_value ?? null,
+      profile_updated_at: row.profile_updated_at ? new Date(row.profile_updated_at) : null,
     };
   }
 
   async registerNumber(
-    number: string,
-    secretHash: string,
+    numberOrParams: string | RegisterNumberParams,
+    secretHash?: string,
     tokenHash?: string
   ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }> {
+    const params: RegisterNumberParams =
+      typeof numberOrParams === 'object'
+        ? numberOrParams
+        : {
+            number: numberOrParams,
+            passwordHash: secretHash!,
+            tokenHash,
+            displayName: numberOrParams,
+          };
+
+    const {
+      number,
+      passwordHash,
+      tokenHash: actualTokenHash,
+      displayName = 'Voxora User',
+      about = '',
+      avatarKind = 'initial',
+      avatarValue = 'teal',
+    } = params;
+
     const key = this.findRowKey(number);
     const now = new Date();
 
     if (!key) {
-      if (!tokenHash) {
+      if (!actualTokenHash) {
         this.numbers.set(number, {
           number,
-          secret_hash: secretHash,
+          password_hash: passwordHash,
+          secret_hash: null,
           fcm_token: null,
           status: 'taken',
           reserved_until: null,
@@ -1206,6 +1382,19 @@ export class MemoryDatabase implements IDatabase {
           created_at: now,
           last_seen: now,
           discoverable: true,
+          display_name: displayName,
+          about,
+          avatar_kind: avatarKind,
+          avatar_value: avatarValue,
+          profile_updated_at: now,
+        });
+        this.privacySettings.set(number, {
+          number,
+          last_seen_visibility: 'everyone',
+          online_visibility: 'everyone',
+          typing_enabled: true,
+          discoverable: true,
+          profile_visibility: 'everyone',
         });
         return { success: true };
       }
@@ -1221,16 +1410,50 @@ export class MemoryDatabase implements IDatabase {
       return { success: false, reason: 'RESERVATION_EXPIRED' };
     }
 
-    if (tokenHash && row.reservation_token_hash !== tokenHash) {
+    if (actualTokenHash && row.reservation_token_hash !== actualTokenHash) {
       return { success: false, reason: 'INVALID_TOKEN' };
     }
 
     row.status = 'taken';
-    row.secret_hash = secretHash;
+    row.password_hash = passwordHash;
+    row.display_name = displayName;
+    row.about = about;
+    row.avatar_kind = avatarKind;
+    row.avatar_value = avatarValue;
+    row.profile_updated_at = now;
     row.reserved_until = null;
     row.reservation_token_hash = null;
     row.last_seen = now;
+
+    if (!this.privacySettings.has(row.number)) {
+      this.privacySettings.set(row.number, {
+        number: row.number,
+        last_seen_visibility: 'everyone',
+        online_visibility: 'everyone',
+        typing_enabled: true,
+        discoverable: true,
+        profile_visibility: 'everyone',
+      });
+    }
+
     return { success: true };
+  }
+
+  async updatePassword(number: string, passwordHash: string): Promise<boolean> {
+    const key = this.findRowKey(number);
+    if (!key) return false;
+    const row = this.numbers.get(key)!;
+    if (row.status !== 'taken') return false;
+    row.password_hash = passwordHash;
+    return true;
+  }
+
+  async revokeAllRefreshTokensForNumber(number: string): Promise<void> {
+    for (const row of this.refreshTokens.values()) {
+      if (row.number === number && row.revoked_at === null) {
+        row.revoked_at = new Date();
+      }
+    }
   }
 
   async updateFcmToken(number: string, fcmToken: string | null): Promise<boolean> {
@@ -1490,6 +1713,7 @@ export class MemoryDatabase implements IDatabase {
         online_visibility: 'everyone',
         typing_enabled: true,
         discoverable: acc.discoverable,
+        profile_visibility: 'everyone',
       };
       this.privacySettings.set(number, settings);
     }
@@ -1508,6 +1732,7 @@ export class MemoryDatabase implements IDatabase {
       online_visibility: updates.online_visibility ?? current.online_visibility,
       typing_enabled: updates.typing_enabled ?? current.typing_enabled,
       discoverable: updates.discoverable ?? current.discoverable,
+      profile_visibility: updates.profile_visibility ?? current.profile_visibility,
     };
     this.privacySettings.set(number, next);
     if (updates.discoverable !== undefined) {
@@ -1517,16 +1742,62 @@ export class MemoryDatabase implements IDatabase {
     return { ...next };
   }
 
+  async getProfile(number: string): Promise<UserProfile | null> {
+    const key = this.findRowKey(number);
+    if (!key) return null;
+    const row = this.numbers.get(key)!;
+    if (row.status !== 'taken') return null;
+    return {
+      displayName: row.display_name || '',
+      about: row.about || '',
+      avatar: {
+        kind: (row.avatar_kind as any) || 'initial',
+        value: row.avatar_value || 'teal',
+      },
+      updatedAt: row.profile_updated_at || row.created_at,
+    };
+  }
+
+  async updateProfile(
+    number: string,
+    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }
+  ): Promise<UserProfile | null> {
+    const key = this.findRowKey(number);
+    if (!key) return null;
+    const row = this.numbers.get(key)!;
+    if (row.status !== 'taken') return null;
+    row.display_name = profile.displayName;
+    row.about = profile.about ?? '';
+    row.avatar_kind = profile.avatarKind ?? 'initial';
+    row.avatar_value = profile.avatarValue ?? 'teal';
+    row.profile_updated_at = new Date();
+    return {
+      displayName: row.display_name,
+      about: row.about,
+      avatar: {
+        kind: row.avatar_kind as any,
+        value: row.avatar_value,
+      },
+      updatedAt: row.profile_updated_at,
+    };
+  }
+
   async deleteAccount(number: string): Promise<boolean> {
     const row = this.numbers.get(number);
     if (!row || row.status !== 'taken') return false;
 
     // 1. Mark status = 'retired', wipe credentials and push tokens
     row.status = 'retired';
+    row.password_hash = null;
     row.secret_hash = null;
     row.fcm_token = null;
     row.discoverable = false;
     row.reserved_until = null;
+    row.display_name = null;
+    row.about = '';
+    row.avatar_kind = 'initial';
+    row.avatar_value = 'teal';
+    row.profile_updated_at = new Date();
 
     // 2. Clear refresh tokens
     for (const [hash, token] of Array.from(this.refreshTokens.entries())) {

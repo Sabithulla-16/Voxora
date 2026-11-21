@@ -3,6 +3,13 @@ import { z } from 'zod';
 export const VoxNumberSchema = z.string().trim().min(5, 'Invalid number format').max(32);
 
 // ==============================================================================
+// WebSocket Close Codes
+// ==============================================================================
+export const WS_CLOSE_AUTH_FAILED = 4001;
+export const WS_CLOSE_SESSION_REVOKED = 4002;
+export const WS_CLOSE_SIGNED_IN_ELSEWHERE = 4003;
+
+// ==============================================================================
 // Client -> Server Schemas
 // ==============================================================================
 

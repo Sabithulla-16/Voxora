@@ -5,6 +5,7 @@ export interface PrivacySettingsPayload {
   last_seen_visibility?: 'everyone' | 'nobody';
   online_visibility?: 'everyone' | 'same_as_last_seen';
   typing_enabled?: boolean;
+  profile_visibility?: 'everyone' | 'nobody';
 }
 
 export const PrivacyApi = {

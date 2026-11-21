@@ -211,6 +211,10 @@ class AttachmentsRepository implements IAttachmentsRepository {
       listeners.delete(listener);
     };
   }
+
+  reset(): void {
+    listeners.clear();
+  }
 }
 
 export const attachmentsRepository = new AttachmentsRepository();

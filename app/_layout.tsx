@@ -9,9 +9,10 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../src/theme';
 import { AuthProvider } from '../src/contexts';
-import { notificationService } from '../src/services';
+import { notificationService, wsClient, accountLifecycle } from '../src/services';
 import { serverHealth } from '../src/services/api/serverHealth';
 import { AppLockOverlay } from '../src/components';
+import { GlobalErrorBoundary, FeedbackProvider } from '../src/components/feedback';
 
 function RootNavigation() {
   const { colors, isDark } = useTheme();
@@ -21,6 +22,20 @@ function RootNavigation() {
     // Warm up the backend server immediately on app launch
     serverHealth.warmup();
     notificationService.initNotifications(router);
+
+    // Handle WebSocket close with "Signed in on another device" code 4003 or session revoked 4002
+    const unsubRevoked = wsClient.onRevoked(async (reason) => {
+      console.warn(`[RootNavigation] Session revoked by server: ${reason}`);
+      await accountLifecycle.closeAccount({ eraseData: false });
+      router.replace({
+        pathname: '/onboarding/login',
+        params: { reason },
+      });
+    });
+
+    return () => {
+      unsubRevoked();
+    };
   }, [router]);
 
   const navTheme = useMemo(() => {
@@ -63,10 +78,14 @@ function RootInner() {
   const { colors } = useTheme();
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.bg }}>
-      <AuthProvider>
-        <RootNavigation />
-        <AppLockOverlay />
-      </AuthProvider>
+      <GlobalErrorBoundary>
+        <AuthProvider>
+          <FeedbackProvider>
+            <RootNavigation />
+            <AppLockOverlay />
+          </FeedbackProvider>
+        </AuthProvider>
+      </GlobalErrorBoundary>
     </SafeAreaProvider>
   );
 }

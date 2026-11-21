@@ -9,8 +9,13 @@ export interface IContactsRepository {
   getContactByNumber(phoneNumber: string): Promise<Contact | null>;
   addContact(contact: Contact): Promise<Contact>;
   updateContactName(phoneNumber: string, newName: string): Promise<Contact | null>;
+  updateProfileMetadata(
+    phoneNumber: string,
+    metadata: { about?: string; avatarKind?: string; avatarValue?: string; profileUpdatedAt?: string }
+  ): Promise<void>;
   deleteContact(phoneNumber: string): Promise<boolean>;
   subscribe(listener: () => void): () => void;
+  reset(): void;
 }
 
 interface ContactRow {
@@ -21,6 +26,10 @@ interface ContactRow {
   avatarInitials: string | null;
   status: string | null;
   isOnline: number;
+  about?: string | null;
+  avatarKind?: string | null;
+  avatarValue?: string | null;
+  profileUpdatedAt?: string | null;
   createdAt: string;
 }
 
@@ -33,6 +42,10 @@ function mapRowToContact(row: ContactRow): Contact {
     avatarInitials: row.avatarInitials ?? undefined,
     status: row.status ?? undefined,
     isOnline: row.isOnline === 1,
+    about: row.about ?? undefined,
+    avatarKind: (row.avatarKind as any) ?? undefined,
+    avatarValue: row.avatarValue ?? undefined,
+    profileUpdatedAt: row.profileUpdatedAt ?? undefined,
   };
 }
 
@@ -237,6 +250,33 @@ class ContactsRepository implements IContactsRepository {
   }
 
   /**
+   * Updates a contact's server-synchronized profile metadata (about, avatarKind, avatarValue).
+   */
+  async updateProfileMetadata(
+    phoneNumber: string,
+    metadata: { about?: string; avatarKind?: string; avatarValue?: string; profileUpdatedAt?: string }
+  ): Promise<void> {
+    const existing = await this.getContactByNumber(phoneNumber);
+    if (!existing) return;
+
+    const db = await getDatabase();
+    await db.runAsync(
+      `UPDATE contacts
+       SET about = COALESCE(?, about),
+           avatarKind = COALESCE(?, avatarKind),
+           avatarValue = COALESCE(?, avatarValue),
+           profileUpdatedAt = COALESCE(?, profileUpdatedAt)
+       WHERE id = ?`,
+      metadata.about ?? null,
+      metadata.avatarKind ?? null,
+      metadata.avatarValue ?? null,
+      metadata.profileUpdatedAt ?? null,
+      existing.id
+    );
+    notifyListeners();
+  }
+
+  /**
    * Subscribes to changes in the contacts repository.
    */
   subscribe(listener: () => void): () => void {
@@ -244,6 +284,13 @@ class ContactsRepository implements IContactsRepository {
     return () => {
       listeners.delete(listener);
     };
+  }
+
+  /**
+   * Resets in-memory listeners when the active account changes.
+   */
+  reset(): void {
+    listeners.clear();
   }
 }
 

@@ -1,8 +1,8 @@
 import * as SQLite from 'expo-sqlite';
-
-const DB_NAME = 'voxora.db';
+import { accountScope } from '../services/accounts/accountScope';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
+let currentDbName: string | null = null;
 let initPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 interface Migration {
@@ -211,6 +211,37 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: 8,
+    name: '008_profile_metadata',
+    up: async (db) => {
+      // 1. Add profile fields to contacts
+      const contactCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(contacts)');
+      const contactColNames = new Set(contactCols.map((c) => c.name));
+      if (!contactColNames.has('about')) {
+        await db.execAsync('ALTER TABLE contacts ADD COLUMN about TEXT;');
+      }
+      if (!contactColNames.has('avatarKind')) {
+        await db.execAsync('ALTER TABLE contacts ADD COLUMN avatarKind TEXT;');
+      }
+      if (!contactColNames.has('avatarValue')) {
+        await db.execAsync('ALTER TABLE contacts ADD COLUMN avatarValue TEXT;');
+      }
+      if (!contactColNames.has('profileUpdatedAt')) {
+        await db.execAsync('ALTER TABLE contacts ADD COLUMN profileUpdatedAt TEXT;');
+      }
+
+      // 2. Add avatar metadata to conversations
+      const convCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(conversations)');
+      const convColNames = new Set(convCols.map((c) => c.name));
+      if (!convColNames.has('avatarKind')) {
+        await db.execAsync('ALTER TABLE conversations ADD COLUMN avatarKind TEXT;');
+      }
+      if (!convColNames.has('avatarValue')) {
+        await db.execAsync('ALTER TABLE conversations ADD COLUMN avatarValue TEXT;');
+      }
+    },
+  },
 ];
 
 /**
@@ -246,31 +277,79 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
 }
 
 /**
- * Returns the singleton SQLiteDatabase instance, initializing schema and migrations if needed.
+ * Returns the SQLiteDatabase instance for the ACTIVE account scope.
+ * Throws if no account session is active.
  */
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-  if (dbInstance) {
+  const scope = accountScope.requireActiveScope();
+  const targetDbName = scope.dbName;
+
+  if (dbInstance && currentDbName === targetDbName) {
     return dbInstance;
   }
 
-  if (initPromise) {
+  if (initPromise && currentDbName === targetDbName) {
     return initPromise;
+  }
+
+  // If a different database is currently open, close it first
+  if (dbInstance && currentDbName !== targetDbName) {
+    try {
+      await dbInstance.closeAsync();
+    } catch {
+      // Ignore close error
+    }
+    dbInstance = null;
+    currentDbName = null;
   }
 
   initPromise = (async () => {
     try {
-      const db = await SQLite.openDatabaseAsync(DB_NAME);
+      const db = await SQLite.openDatabaseAsync(targetDbName);
       dbInstance = db;
+      currentDbName = targetDbName;
       await runMigrations(db);
       return db;
     } catch (err) {
       dbInstance = null;
+      currentDbName = null;
       initPromise = null;
       throw err;
     }
   })();
 
   return initPromise;
+}
+
+/**
+ * Closes the currently active SQLite database instance.
+ */
+export async function closeActiveDatabase(): Promise<void> {
+  if (dbInstance) {
+    try {
+      await dbInstance.closeAsync();
+    } catch {
+      // Ignore close error
+    }
+    dbInstance = null;
+    currentDbName = null;
+    initPromise = null;
+  }
+}
+
+/**
+ * Permanently deletes a specific account's SQLite database file.
+ */
+export async function deleteAccountDatabase(accountId: string): Promise<void> {
+  const dbName = `voxora_${accountId}.db`;
+  if (currentDbName === dbName) {
+    await closeActiveDatabase();
+  }
+  try {
+    await SQLite.deleteDatabaseAsync(dbName);
+  } catch {
+    // Ignore if file doesn't exist
+  }
 }
 
 /**

@@ -7,13 +7,13 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Line } from 'react-native-svg';
 import { validateVoxoraNumber, formatVoxoraNumber, toCanonicalVoxoraNumber, extractVoxoraDigits } from '@voxora/shared';
 import { Screen, AppText } from '../../src/components';
+import { showDialog } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { NumbersApi, AuthApi, SecureSession, ApiError } from '../../src/services';
 import { useServerWakeState } from '../../src/services/api/serverHealth';
@@ -180,7 +180,10 @@ export default function NumberSelectionScreen() {
       const message = (err as Error)?.message || 'Failed to fetch available numbers';
       setLoadError(message);
       if (isManualRefresh) {
-        Alert.alert('Unable to load numbers', message);
+        showDialog({
+          title: 'Unable to Load Numbers',
+          message,
+        });
       }
     } finally {
       setIsLoadingNumbers(false);
@@ -330,26 +333,19 @@ export default function NumberSelectionScreen() {
           setActiveReservation(updated);
           activeReservationRef.current = updated;
         } catch {
-          Alert.alert(
-            'Reservation Expired',
-            'Your reservation for this number has expired. We have refreshed the suggestions list for you.',
-            [{ text: 'OK' }]
-          );
+          showDialog({
+            title: 'Reservation Expired',
+            message: 'Your reservation for this number has expired. We have refreshed the suggestions list for you.',
+          });
           await loadNumbers(true);
           return;
         }
       }
 
-      // 1. Generate 32-random-byte base64url secret on device (never logged, never displayed)
-      const secret = await SecureSession.generateDeviceSecret();
-
-      // 2. Call backend register endpoint with reservationToken (stores session in SecureStorage)
-      const result = await AuthApi.register(chosenNumber, secret, token);
-
-      // 3. Navigate to success page passing registered number
+      // Navigate to profile & password setup passing the reserved number and reservation token
       router.push({
-        pathname: '/onboarding/registration-success',
-        params: { number: result.number },
+        pathname: '/onboarding/profile-setup',
+        params: { number: chosenNumber, reservationToken: token },
       });
     } catch (err: unknown) {
       const apiErr = err as ApiError;
@@ -363,19 +359,18 @@ export default function NumberSelectionScreen() {
         apiErr?.code === 'RESERVATION_EXPIRED' ||
         apiErr?.code === 'INVALID_TOKEN'
       ) {
-        Alert.alert(
-          'Number No Longer Available',
-          'This number was taken or its reservation has expired. We have refreshed the list with newly available numbers.',
-          [{ text: 'OK' }]
-        );
+        showDialog({
+          title: 'Number No Longer Available',
+          message: 'This number was taken or its reservation has expired. We have refreshed the list with newly available numbers.',
+        });
         await loadNumbers(true);
         return;
       }
 
-      Alert.alert(
-        'Registration Failed',
-        (err as Error)?.message || 'Could not complete registration. Please try again.'
-      );
+      showDialog({
+        title: 'Registration Failed',
+        message: (err as Error)?.message || 'Could not complete registration. Please try again.',
+      });
     } finally {
       setIsRegistering(false);
     }

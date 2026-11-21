@@ -6,19 +6,21 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Image,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Paths, File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Clipboard from 'expo-clipboard';
-import { Screen } from '../../src/components';
+import { Screen, AppText, AppInput, AppButton, Avatar } from '../../src/components';
+import { showDialog, confirm } from '../../src/components/feedback';
+import { AVATAR_COLOR_MAP, AVATAR_PRESET_ICONS } from '../../src/components/Avatar';
 import { useTheme } from '../../src/theme';
 import { settingsRepository, LocalProfile } from '../../src/database/repositories/settingsRepository';
+import { AuthApi, accountScope } from '../../src/services';
+import { ALLOWED_AVATAR_COLORS, ALLOWED_AVATAR_PRESETS, AvatarDescriptor } from '@voxora/shared';
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -29,6 +31,12 @@ export default function EditProfileScreen() {
   const [about, setAbout] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
+
+  // Descriptor selection
+  const [avatarTab, setAvatarTab] = useState<'initial' | 'preset' | 'photo'>('initial');
+  const [selectedColor, setSelectedColor] = useState<string>('teal');
+  const [selectedPreset, setSelectedPreset] = useState<string>('preset_1');
+
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -39,26 +47,36 @@ export default function EditProfileScreen() {
       setAbout(p.about);
       setAvatarUri(p.avatarUri);
       setPhoneNumber(p.phoneNumber);
+
+      if (p.avatarKind === 'preset') {
+        setAvatarTab('preset');
+        if (p.avatarValue) setSelectedPreset(p.avatarValue);
+      } else {
+        setAvatarTab('initial');
+        if (p.avatarValue) setSelectedColor(p.avatarValue);
+      }
+
+      if (p.avatarUri) {
+        setAvatarTab('photo');
+      }
     });
   }, []);
 
   const hasUnsavedChanges = useMemo(() => {
     if (!originalProfile) return false;
+    const origKind = originalProfile.avatarKind || 'initial';
+    const origVal = originalProfile.avatarValue || 'teal';
+    const currKind = avatarTab === 'preset' ? 'preset' : 'initial';
+    const currVal = avatarTab === 'preset' ? selectedPreset : selectedColor;
+
     return (
       displayName.trim() !== originalProfile.displayName.trim() ||
       about.trim() !== originalProfile.about.trim() ||
-      avatarUri !== originalProfile.avatarUri
+      avatarUri !== originalProfile.avatarUri ||
+      currKind !== origKind ||
+      currVal !== origVal
     );
-  }, [originalProfile, displayName, about, avatarUri]);
-
-  const initials = useMemo(() => {
-    const text = displayName.trim() || originalProfile?.displayName || 'VU';
-    const parts = text.split(' ');
-    if (parts.length > 1) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return text.slice(0, 2).toUpperCase();
-  }, [displayName, originalProfile]);
+  }, [originalProfile, displayName, about, avatarUri, avatarTab, selectedPreset, selectedColor]);
 
   const formattedNumber = useMemo(() => {
     const clean = phoneNumber.replace(/\D/g, '');
@@ -68,20 +86,18 @@ export default function EditProfileScreen() {
     return phoneNumber || '+91 8400 123456';
   }, [phoneNumber]);
 
-  const handleBack = useCallback(() => {
+  const handleBack = useCallback(async () => {
     if (hasUnsavedChanges) {
-      Alert.alert(
-        'Discard changes?',
-        'You have unsaved changes. Are you sure you want to discard them?',
-        [
-          { text: 'Keep Editing', style: 'cancel' },
-          {
-            text: 'Discard',
-            style: 'destructive',
-            onPress: () => router.back(),
-          },
-        ]
-      );
+      const ok = await confirm({
+        title: 'Discard Changes?',
+        message: 'You have unsaved changes. Are you sure you want to discard them?',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep Editing',
+        destructive: true,
+      });
+      if (ok) {
+        router.back();
+      }
     } else {
       router.back();
     }
@@ -91,67 +107,113 @@ export default function EditProfileScreen() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission Needed', 'Photo gallery permission is required to select an avatar.');
+        showDialog({
+          title: 'Permission Needed',
+          message: 'Photo gallery permission is required to select an avatar.',
+        });
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.85,
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.8,
       });
 
-      if (!result.canceled && result.assets && result.assets.length > 0) {
+      if (!result.canceled && result.assets && result.assets[0]?.uri) {
         const sourceUri = result.assets[0].uri;
-        // Save locally to document directory without uploading
-        const fileName = `avatar_${Date.now()}.jpg`;
-        const localDest = `${Paths.document.uri}/${fileName}`;
-
-        try {
-          const sourceFile = new File(sourceUri);
-          const destFile = new File(localDest);
-          sourceFile.copy(destFile);
-          setAvatarUri(destFile.uri);
-        } catch {
-          // If copy fails, use direct picked file uri
+        const scope = accountScope.getActiveScope();
+        if (scope) {
+          const destPath = `${scope.avatarsDirectory}avatar_${Date.now()}.jpg`;
+          try {
+            await FileSystem.copyAsync({ from: sourceUri, to: destPath });
+            setAvatarUri(destPath);
+          } catch {
+            setAvatarUri(sourceUri);
+          }
+        } else {
           setAvatarUri(sourceUri);
         }
+        setAvatarTab('photo');
       }
     } catch {
-      Alert.alert('Error', 'Unable to pick photo. Please try again.');
+      showDialog({
+        title: 'Photo Selection Failed',
+        message: 'Unable to pick photo. Please try again.',
+      });
     }
+  }, []);
+
+  const handleRemovePhoto = useCallback(async () => {
+    const ok = await confirm({
+      title: 'Remove Profile Photo?',
+      message: 'Are you sure you want to remove your custom profile photo?',
+      confirmLabel: 'Remove',
+      destructive: true,
+      cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+    setAvatarUri(null);
+    setAvatarTab('initial');
   }, []);
 
   const handleSave = useCallback(async () => {
     const trimmedName = displayName.trim();
-    if (!trimmedName) {
-      setErrorMessage('Display name cannot be empty');
+    if (!trimmedName || trimmedName.length < 1 || trimmedName.length > 40) {
+      setErrorMessage('Display name must be between 1 and 40 characters');
+      return;
+    }
+
+    if (about.trim().length > 140) {
+      setErrorMessage('About cannot exceed 140 characters');
       return;
     }
 
     setErrorMessage(null);
     setIsSaving(true);
 
+    const descriptor: AvatarDescriptor =
+      avatarTab === 'preset'
+        ? { kind: 'preset', value: selectedPreset }
+        : { kind: 'initial', value: selectedColor };
+
     try {
+      // 1. Save to local SQLite database immediately
+      const effectiveAvatarUri = avatarTab === 'photo' ? avatarUri : null;
       await settingsRepository.updateProfile({
         displayName: trimmedName,
         about: about.trim(),
-        avatarUri,
+        avatarUri: effectiveAvatarUri,
+        avatarKind: descriptor.kind,
+        avatarValue: descriptor.value,
       });
 
+      // 2. Immediately PUT to /v1/profile
+      try {
+        await AuthApi.updateProfile({
+          displayName: trimmedName,
+          about: about.trim() || undefined,
+          avatar: descriptor,
+        });
+      } catch (networkErr) {
+        console.warn('[EditProfile] Server update failed, saving offline sync state:', networkErr);
+      }
+
       router.back();
-    } catch {
-      Alert.alert('Error', 'Failed to save profile changes. Please try again.');
+    } catch (err: any) {
+      showDialog({
+        title: 'Save Failed',
+        message: err?.message || 'Failed to save profile changes. Please try again.',
+      });
     } finally {
       setIsSaving(false);
     }
-  }, [displayName, about, avatarUri, router]);
+  }, [displayName, about, avatarUri, avatarTab, selectedPreset, selectedColor, router]);
 
-  const handleCopyNumber = useCallback(async () => {
-    await Clipboard.setStringAsync(formattedNumber);
-    Alert.alert('Copied', 'Voxora number copied to clipboard');
-  }, [formattedNumber]);
+  const currentDescriptor: AvatarDescriptor =
+    avatarTab === 'preset'
+      ? { kind: 'preset', value: selectedPreset }
+      : { kind: 'initial', value: selectedColor };
 
   return (
     <Screen edges={['top', 'left', 'right']}>
@@ -161,7 +223,6 @@ export default function EditProfileScreen() {
           onPress={handleBack}
           style={[styles.headerBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
           activeOpacity={0.7}
-          aria-label="Back"
         >
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </TouchableOpacity>
@@ -170,194 +231,189 @@ export default function EditProfileScreen() {
 
         <TouchableOpacity
           onPress={handleSave}
-          disabled={isSaving}
+          disabled={isSaving || !hasUnsavedChanges}
           style={[
             styles.headerSaveBtn,
-            { backgroundColor: hasUnsavedChanges ? colors.accent : colors.surface, borderColor: colors.border },
+            {
+              backgroundColor: hasUnsavedChanges ? colors.accent : colors.surface,
+              borderColor: colors.border,
+              opacity: hasUnsavedChanges ? 1 : 0.6,
+            },
           ]}
           activeOpacity={0.8}
         >
-          <Text
-            style={[
-              styles.headerSaveText,
-              { color: hasUnsavedChanges ? '#FFFFFF' : colors.secondary },
-            ]}
-          >
+          <Text style={[styles.headerSaveText, { color: hasUnsavedChanges ? '#FFFFFF' : colors.secondary }]}>
             Save
           </Text>
         </TouchableOpacity>
       </View>
 
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg }]}
+          contentContainerStyle={[styles.content, { padding: spacing.lg }]}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
         >
-          {/* Avatar Picture Picker Card */}
-          <View
-            style={[
-              styles.avatarCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.avatarPreviewWrap}>
-              {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.avatarPreview} />
-              ) : (
-                <View style={[styles.avatarFallback, { backgroundColor: colors.accent }]}>
-                  <Text style={styles.avatarFallbackText}>{initials}</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.avatarTextCol}>
-              <Text style={[styles.avatarCardTitle, { color: colors.text }]}>Profile Picture</Text>
-              <Text style={[styles.avatarCardSub, { color: colors.secondary }]}>
-                Customize initial letter or photo
-              </Text>
-
-              <View style={styles.avatarBtnRow}>
-                <TouchableOpacity
-                  style={[styles.changePhotoBtn, { backgroundColor: 'rgba(217, 119, 87, 0.12)' }]}
-                  onPress={handlePickPhoto}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="camera-outline" size={14} color={colors.accent} style={{ marginRight: 6 }} />
-                  <Text style={[styles.changePhotoBtnText, { color: colors.accent }]}>Change Photo</Text>
-                </TouchableOpacity>
-
-                {avatarUri ? (
-                  <TouchableOpacity
-                    style={styles.removePhotoBtn}
-                    onPress={() => setAvatarUri(null)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.removePhotoText, { color: '#F43F5E' }]}>Remove</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
-          </View>
-
-          {/* Error Message if Validation Fails */}
           {errorMessage ? (
-            <View style={styles.errorBox}>
-              <Ionicons name="alert-circle-outline" size={16} color="#F43F5E" style={{ marginRight: 6 }} />
-              <Text style={styles.errorText}>{errorMessage}</Text>
+            <View style={[styles.errorBanner, { borderColor: colors.error, backgroundColor: colors.surface }]}>
+              <Ionicons name="alert-circle-outline" size={18} color={colors.error} style={{ marginRight: 8 }} />
+              <AppText variant="caption" color="error" style={{ flex: 1 }}>
+                {errorMessage}
+              </AppText>
             </View>
           ) : null}
 
-          {/* Form Inputs */}
-          <View style={styles.formGroup}>
-            <View style={styles.labelRow}>
-              <Text style={[styles.inputLabel, { color: colors.secondary }]}>Display Name</Text>
-              <Text style={[styles.charCounter, { color: colors.secondary }]}>
-                {displayName.length}/32
-              </Text>
-            </View>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: errorMessage ? '#F43F5E' : colors.border,
-                  color: colors.text,
-                },
-              ]}
-              value={displayName}
-              onChangeText={(text) => {
-                setDisplayName(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              placeholder="Your name"
-              placeholderTextColor={colors.secondary}
-              maxLength={32}
-              autoCapitalize="words"
+          {/* Avatar Preview & Options */}
+          <View style={styles.avatarContainer}>
+            <Avatar
+              name={displayName || 'Voxora'}
+              imageUri={avatarTab === 'photo' && avatarUri ? avatarUri : undefined}
+              avatarDescriptor={currentDescriptor}
+              size="xl"
             />
-          </View>
 
-          <View style={styles.formGroup}>
-            <View style={styles.labelRow}>
-              <Text style={[styles.inputLabel, { color: colors.secondary }]}>About / Status</Text>
-              <Text style={[styles.charCounter, { color: colors.secondary }]}>
-                {about.length}/80
-              </Text>
-            </View>
-            <TextInput
-              style={[
-                styles.input,
-                styles.textArea,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              value={about}
-              onChangeText={setAbout}
-              placeholder="Status or bio"
-              placeholderTextColor={colors.secondary}
-              maxLength={80}
-              multiline
-              numberOfLines={3}
-            />
-          </View>
+            {/* Tab Selector */}
+            <View style={[styles.tabsRow, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 16 }]}>
+              <TouchableOpacity
+                onPress={() => setAvatarTab('initial')}
+                style={[styles.tabButton, avatarTab === 'initial' && { backgroundColor: colors.accent }]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'initial' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'initial' ? '#FFFFFF' : colors.text}
+                >
+                  Initials Color
+                </AppText>
+              </TouchableOpacity>
 
-          {/* Read-Only Voxora Number */}
-          <View style={styles.formGroup}>
-            <View style={styles.labelRow}>
-              <Text style={[styles.inputLabel, { color: colors.secondary }]}>Voxora Number</Text>
-              <View style={[styles.readOnlyTag, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' }]}>
-                <Ionicons name="lock-closed" size={10} color={colors.secondary} style={{ marginRight: 4 }} />
-                <Text style={[styles.readOnlyTagText, { color: colors.secondary }]}>Permanent • Read-only</Text>
-              </View>
-            </View>
-            <View
-              style={[
-                styles.readOnlyInput,
-                {
-                  backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.readOnlyNumberText, { color: colors.secondary }]}>
-                {formattedNumber}
-              </Text>
-              <TouchableOpacity onPress={handleCopyNumber} style={styles.readOnlyCopyBtn} activeOpacity={0.6}>
-                <Ionicons name="copy-outline" size={16} color={colors.secondary} />
+              <TouchableOpacity
+                onPress={() => setAvatarTab('preset')}
+                style={[styles.tabButton, avatarTab === 'preset' && { backgroundColor: colors.accent }]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'preset' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'preset' ? '#FFFFFF' : colors.text}
+                >
+                  Preset Icon
+                </AppText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setAvatarTab('photo')}
+                style={[styles.tabButton, avatarTab === 'photo' && { backgroundColor: colors.accent }]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={avatarTab === 'photo' ? 'semibold' : 'regular'}
+                  customColor={avatarTab === 'photo' ? '#FFFFFF' : colors.text}
+                >
+                  Local Photo
+                </AppText>
               </TouchableOpacity>
             </View>
+
+            {/* Options per tab */}
+            {avatarTab === 'initial' ? (
+              <View style={styles.colorGrid}>
+                {ALLOWED_AVATAR_COLORS.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setSelectedColor(c)}
+                    style={[
+                      styles.colorCircle,
+                      { backgroundColor: AVATAR_COLOR_MAP[c] || '#0D9488' },
+                      selectedColor === c && styles.selectedCircle,
+                    ]}
+                  >
+                    {selectedColor === c ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {avatarTab === 'preset' ? (
+              <View style={styles.presetGrid}>
+                {ALLOWED_AVATAR_PRESETS.map((p) => {
+                  const item = AVATAR_PRESET_ICONS[p];
+                  const isSelected = selectedPreset === p;
+                  return (
+                    <TouchableOpacity
+                      key={p}
+                      onPress={() => setSelectedPreset(p)}
+                      style={[
+                        styles.presetCircle,
+                        { backgroundColor: item.bg },
+                        isSelected && styles.selectedCircle,
+                      ]}
+                    >
+                      <Ionicons name={item.icon} size={20} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {avatarTab === 'photo' ? (
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                <AppButton
+                  title={avatarUri ? 'Change Photo' : 'Select Photo'}
+                  onPress={handlePickPhoto}
+                  variant="outline"
+                  size="sm"
+                  icon={<Ionicons name="image-outline" size={16} color={colors.accent} />}
+                />
+                {avatarUri ? (
+                  <AppButton
+                    title="Remove Photo"
+                    onPress={handleRemovePhoto}
+                    variant="ghost"
+                    size="sm"
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Public vs Local Photo Distinction Notice */}
+            <View style={[styles.distinctionNotice, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Ionicons name="information-circle-outline" size={16} color={colors.accent} style={{ marginRight: 6 }} />
+              <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
+                People who find you by number see this avatar. People you chat with see your photo.
+              </AppText>
+            </View>
           </View>
 
-          {/* Action Buttons */}
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={[styles.cancelBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              onPress={handleBack}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.cancelBtnText, { color: colors.secondary }]}>Cancel</Text>
-            </TouchableOpacity>
+          {/* Form Fields */}
+          <View style={{ marginTop: spacing.lg }}>
+            <AppInput
+              label="Display Name *"
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="e.g. Alex"
+              helperText={`${displayName.length}/40 characters`}
+              containerStyle={{ marginBottom: spacing.md }}
+            />
 
-            <TouchableOpacity
-              style={[
-                styles.saveBtn,
-                { backgroundColor: colors.accent, opacity: isSaving ? 0.7 : 1 },
-              ]}
-              onPress={handleSave}
-              disabled={isSaving}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.saveBtnText}>{isSaving ? 'Saving...' : 'Save Changes'}</Text>
-            </TouchableOpacity>
+            <AppInput
+              label="About"
+              value={about}
+              onChangeText={setAbout}
+              placeholder="Available on Voxora"
+              helperText={`${about.length}/140 characters`}
+              containerStyle={{ marginBottom: spacing.md }}
+            />
+
+            <AppInput
+              label="Voxora Number"
+              value={formattedNumber}
+              editable={false}
+              helperText="Voxora numbers cannot be changed."
+              leftIcon={<Ionicons name="call-outline" size={18} color={colors.secondary} />}
+              containerStyle={{ marginBottom: spacing.lg }}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -367,202 +423,104 @@ export default function EditProfileScreen() {
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    height: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '600',
   },
   headerSaveBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerSaveText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  scrollContent: {
-    paddingTop: 16,
-    paddingBottom: 36,
-  },
-  avatarCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
     borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 20,
   },
-  avatarPreviewWrap: {
-    marginRight: 14,
-  },
-  avatarPreview: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-  },
-  avatarFallback: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  avatarTextCol: {
-    flex: 1,
-  },
-  avatarCardTitle: {
+  headerSaveText: {
     fontSize: 14,
     fontWeight: '600',
-    marginBottom: 2,
   },
-  avatarCardSub: {
-    fontSize: 11.5,
-    marginBottom: 8,
+  content: {
+    paddingBottom: 40,
   },
-  avatarBtnRow: {
+  errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  changePhotoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    padding: 10,
     borderRadius: 8,
-    marginRight: 10,
+    borderWidth: 1,
+    marginBottom: 16,
   },
-  changePhotoBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  removePhotoBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  removePhotoText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  errorBox: {
-    flexDirection: 'row',
+  avatarContainer: {
     alignItems: 'center',
-    backgroundColor: 'rgba(244, 63, 94, 0.1)',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    marginTop: 8,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 3,
+    marginBottom: 14,
+    width: '100%',
+  },
+  tabButton: {
+    flex: 1,
+    paddingVertical: 6,
+    alignItems: 'center',
+    borderRadius: 16,
+  },
+  colorGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
     marginBottom: 14,
   },
-  errorText: {
-    color: '#F43F5E',
-    fontSize: 12.5,
-    fontWeight: '500',
+  colorCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  formGroup: {
-    marginBottom: 18,
+  selectedCircle: {
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    elevation: 3,
   },
-  labelRow: {
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  presetCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  distinctionNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  charCounter: {
-    fontSize: 11,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  input: {
+    padding: 10,
+    borderRadius: 8,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 14,
-  },
-  textArea: {
-    height: 72,
-    textAlignVertical: 'top',
-  },
-  readOnlyTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  readOnlyTagText: {
-    fontSize: 10.5,
-    fontWeight: '500',
-  },
-  readOnlyInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  readOnlyNumberText: {
-    fontSize: 14,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontWeight: '500',
-  },
-  readOnlyCopyBtn: {
-    padding: 4,
-  },
-  actionButtonsRow: {
-    flexDirection: 'row',
-    gap: 12,
     marginTop: 12,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  saveBtn: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+    width: '100%',
   },
 });

@@ -9,13 +9,13 @@ import {
   Modal,
   Platform,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Paths, File, Directory } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Screen } from '../../src/components';
+import { showDialog, confirm, strongConfirm } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { getDatabase, deleteAllMessages } from '../../src/database/db';
 import {
@@ -152,39 +152,38 @@ export default function StorageDataSettingsScreen() {
 
   const handleClearConversationMedia = useCallback(
     async (convId: string, convName: string) => {
-      Alert.alert(
-        `Clear Media for ${convName}?`,
-        'Downloaded files for this conversation will be deleted from your phone. You can redownload them anytime.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Clear',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                const db = await getDatabase();
-                const atts = await db.getAllAsync<{ id: string; localPath: string }>(
-                  "SELECT id, localPath FROM attachments WHERE conversationId = ? AND status = 'downloaded'",
-                  convId
-                );
-                for (const a of atts) {
-                  if (a.localPath) {
-                    await FileSystem.deleteAsync(a.localPath, { idempotent: true }).catch(() => {});
-                  }
-                }
-                await db.runAsync(
-                  "UPDATE attachments SET localPath = NULL, status = 'remote' WHERE conversationId = ?",
-                  convId
-                );
-                showToast(`Cleared media for ${convName}`);
-                await loadSizes();
-              } catch (err: any) {
-                Alert.alert('Error', err?.message || 'Could not clear media');
-              }
-            },
-          },
-        ]
-      );
+      const ok = await confirm({
+        title: `Clear Media for ${convName}?`,
+        message: 'Downloaded files for this conversation will be deleted from your phone. You can redownload them anytime.',
+        confirmLabel: 'Clear Media',
+        destructive: true,
+        cancelLabel: 'Cancel',
+      });
+      if (!ok) return;
+
+      try {
+        const db = await getDatabase();
+        const atts = await db.getAllAsync<{ id: string; localPath: string }>(
+          "SELECT id, localPath FROM attachments WHERE conversationId = ? AND status = 'downloaded'",
+          convId
+        );
+        for (const a of atts) {
+          if (a.localPath) {
+            await FileSystem.deleteAsync(a.localPath, { idempotent: true }).catch(() => {});
+          }
+        }
+        await db.runAsync(
+          "UPDATE attachments SET localPath = NULL, status = 'remote' WHERE conversationId = ?",
+          convId
+        );
+        showToast(`Cleared media for ${convName}`);
+        await loadSizes();
+      } catch (err: any) {
+        showDialog({
+          title: 'Clear Failed',
+          message: err?.message || 'Could not clear media',
+        });
+      }
     },
     [loadSizes, showToast]
   );
@@ -212,6 +211,15 @@ export default function StorageDataSettingsScreen() {
       return;
     }
 
+    const ok = await confirm({
+      title: 'Clear Cache?',
+      message: 'Temporary cached files and thumbnails will be deleted to free up space. Cached media in chats can be redownloaded anytime.',
+      confirmLabel: 'Clear Cache',
+      destructive: true,
+      cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+
     const previousCache = cacheSize;
     try {
       const items = Paths.cache.list();
@@ -226,10 +234,6 @@ export default function StorageDataSettingsScreen() {
       showToast('Failed to clear cache.');
     }
   }, [cacheSize, loadSizes, showToast]);
-
-  const handlePromptDeleteAll = useCallback(() => {
-    setIsConfirmModal1Visible(true);
-  }, []);
 
   const handleStep1Proceed = useCallback(() => {
     setIsConfirmModal1Visible(false);
@@ -270,6 +274,19 @@ export default function StorageDataSettingsScreen() {
       setIsDeleting(false);
     }
   }, [totalStorage, dbSize, loadSizes, showToast]);
+
+  const handlePromptDeleteAll = useCallback(async () => {
+    const ok = await strongConfirm({
+      title: 'Delete All Messages?',
+      message: 'This will permanently obliterate all message threads and local conversations on this device. Type DELETE to confirm.',
+      confirmWord: 'DELETE',
+      confirmLabel: 'Delete All Messages',
+      destructive: true,
+    });
+    if (ok) {
+      await handleExecuteDeleteAll();
+    }
+  }, [handleExecuteDeleteAll]);
 
   const handleSelectAutoDownload = useCallback(
     async (mode: 'always' | 'wifi_only' | 'never') => {

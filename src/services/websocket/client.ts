@@ -5,6 +5,7 @@ import { SecureSession } from '../storage/secureSession';
 export type WebSocketState = 'disconnected' | 'connecting' | 'connected' | 'authenticated';
 export type MessageListener = (event: any) => void;
 export type StateListener = (state: WebSocketState) => void;
+export type RevocationListener = (reason: 'signed_in_elsewhere' | 'session_revoked') => void;
 
 class WebSocketClient {
   private socket: WebSocket | null = null;
@@ -14,6 +15,7 @@ class WebSocketClient {
   private isPaused = false;
   private messageListeners = new Set<MessageListener>();
   private stateListeners = new Set<StateListener>();
+  private revocationListeners = new Set<RevocationListener>();
   private appStateSubscription: { remove: () => void } | null = null;
   private authTimeout: NodeJS.Timeout | null = null;
 
@@ -131,6 +133,16 @@ class WebSocketClient {
         this.socket = null;
         this.setState('disconnected');
 
+        // Check for session revocation / signed in on another device (4003 or 4002)
+        if (event.code === 4003 || event.code === 4002) {
+          if (!this.isPaused) {
+            const reason = event.code === 4003 ? 'signed_in_elsewhere' : 'session_revoked';
+            console.warn(`[WebSocketClient] Closed with code ${event.code} (${reason})`);
+            this.notifyRevoked(reason);
+          }
+          return;
+        }
+
         if (this.isPaused) return;
 
         // If closed due to token expiry (code 4001), refresh token and retry
@@ -156,6 +168,16 @@ class WebSocketClient {
       this.setState('disconnected');
       this.scheduleReconnect();
     }
+  }
+
+  private notifyRevoked(reason: 'signed_in_elsewhere' | 'session_revoked') {
+    this.revocationListeners.forEach((listener) => {
+      try {
+        listener(reason);
+      } catch {
+        // Ignore listener error
+      }
+    });
   }
 
   private handleIncomingMessage(data: any) {
@@ -192,8 +214,6 @@ class WebSocketClient {
   private scheduleReconnect(customDelay?: number) {
     if (this.isPaused || this.reconnectTimer) return;
 
-    // Exponential backoff with jitter: min(1000 * 1.5^n, 60000) + random(0..500)ms
-    // Tolerates Render free tier cold-start wake-up times up to ~60s
     const baseDelay = customDelay ?? Math.min(1000 * Math.pow(1.5, this.reconnectAttempts), 60000);
     const jitter = Math.floor(Math.random() * 500);
     const delay = baseDelay + jitter;
@@ -217,13 +237,23 @@ class WebSocketClient {
     }
     if (this.socket) {
       try {
-        this.socket.close();
+        this.socket.close(1000, 'Normal closure');
       } catch {
         // Ignore
       }
       this.socket = null;
     }
     this.setState('disconnected');
+  }
+
+  /**
+   * Resets all WebSocket state, aborts connections, and clears listeners.
+   */
+  public reset(): void {
+    this.disconnect();
+    this.reconnectAttempts = 0;
+    this.messageListeners.clear();
+    this.stateListeners.clear();
   }
 
   /**
@@ -259,6 +289,13 @@ class WebSocketClient {
     this.stateListeners.add(listener);
     return () => {
       this.stateListeners.delete(listener);
+    };
+  }
+
+  public onRevoked(listener: RevocationListener): () => void {
+    this.revocationListeners.add(listener);
+    return () => {
+      this.revocationListeners.delete(listener);
     };
   }
 }

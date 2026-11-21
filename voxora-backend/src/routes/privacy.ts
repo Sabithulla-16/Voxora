@@ -9,6 +9,7 @@ export const UpdatePrivacySchema = z.object({
   last_seen_visibility: z.enum(['everyone', 'nobody']).optional(),
   online_visibility: z.enum(['everyone', 'same_as_last_seen']).optional(),
   typing_enabled: z.boolean().optional(),
+  profile_visibility: z.enum(['everyone', 'nobody']).optional(),
 });
 
 export function createPrivacyRoutes(
@@ -37,6 +38,7 @@ export function createPrivacyRoutes(
           last_seen_visibility: settings.last_seen_visibility,
           online_visibility: settings.online_visibility,
           typing_enabled: settings.typing_enabled,
+          profile_visibility: settings.profile_visibility || 'everyone',
         });
       },
     });
@@ -68,6 +70,7 @@ export function createPrivacyRoutes(
           last_seen_visibility: updated.last_seen_visibility,
           online_visibility: updated.online_visibility,
           typing_enabled: updated.typing_enabled,
+          profile_visibility: updated.profile_visibility || 'everyone',
         });
       },
     });

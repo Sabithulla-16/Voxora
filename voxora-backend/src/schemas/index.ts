@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALLOWED_AVATAR_COLORS, ALLOWED_AVATAR_PRESETS } from '@voxora/shared';
 
 export const AvailableNumbersQuerySchema = z.object({
   count: z.coerce.number().int().min(1).max(20).default(6),
@@ -15,15 +16,46 @@ export const ReleaseReservationBodySchema = z.object({
   reservationToken: z.string().min(1, 'Reservation token is required'),
 });
 
+export const AvatarDescriptorSchema = z.object({
+  kind: z.enum(['initial', 'preset']),
+  value: z.string().min(1).max(64),
+}).refine((avatar) => {
+  if (avatar.kind === 'initial') {
+    return (ALLOWED_AVATAR_COLORS as readonly string[]).includes(avatar.value);
+  }
+  if (avatar.kind === 'preset') {
+    return (ALLOWED_AVATAR_PRESETS as readonly string[]).includes(avatar.value);
+  }
+  return false;
+}, {
+  message: 'Invalid avatar descriptor value',
+});
+
 export const RegisterBodySchema = z.object({
   number: z.string().trim().min(5, 'Invalid number format').max(32),
-  secret: z.string().min(16, 'Secret must be at least 16 characters for sufficient entropy'),
+  password: z.string().min(1, 'Password is required').max(128),
   reservationToken: z.string().min(1, 'Reservation token is required'),
+  device: z.any().optional(),
+  displayName: z.string().min(1, 'Display name is required'),
+  about: z.string().max(140, 'About text cannot exceed 140 characters').optional().default(''),
+  avatar: AvatarDescriptorSchema.optional(),
 });
 
 export const LoginBodySchema = z.object({
   number: z.string().trim().min(5).max(32),
-  secret: z.string().min(1, 'Secret is required'),
+  password: z.string().min(1, 'Password is required'),
+  device: z.any().optional(),
+});
+
+export const UpdatePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(1, 'New password is required'),
+});
+
+export const UpdateProfileBodySchema = z.object({
+  displayName: z.string().min(1, 'Display name is required'),
+  about: z.string().max(140, 'About text cannot exceed 140 characters').optional().default(''),
+  avatar: AvatarDescriptorSchema.optional(),
 });
 
 export const RefreshTokenBodySchema = z.object({
@@ -58,6 +90,8 @@ export type ReserveNumberBody = z.infer<typeof ReserveNumberBodySchema>;
 export type ReleaseReservationBody = z.infer<typeof ReleaseReservationBodySchema>;
 export type RegisterBody = z.infer<typeof RegisterBodySchema>;
 export type LoginBody = z.infer<typeof LoginBodySchema>;
+export type UpdatePasswordBody = z.infer<typeof UpdatePasswordBodySchema>;
+export type UpdateProfileBody = z.infer<typeof UpdateProfileBodySchema>;
 export type RefreshTokenBody = z.infer<typeof RefreshTokenBodySchema>;
 export type PushTokenBody = z.infer<typeof PushTokenBodySchema>;
 export type NumberLookupParam = z.infer<typeof NumberLookupParamSchema>;

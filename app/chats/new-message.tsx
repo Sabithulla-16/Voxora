@@ -69,7 +69,13 @@ const ContactRow = memo(({ item, onPress, onProfilePress, colors, radii, spacing
         style={styles.avatarWrapper}
         aria-label="View Contact Profile"
       >
-        <Avatar name={item.name || item.phoneNumber} imageUri={item.avatarUri} size={44} />
+        <Avatar
+          name={item.name || item.phoneNumber}
+          imageUri={item.avatarUri}
+          avatarKind={item.avatarKind}
+          avatarValue={item.avatarValue}
+          size={44}
+        />
         {item.isOnline ? (
           <View
             style={[
@@ -166,6 +172,7 @@ export default function NewMessageScreen() {
   // Number Lookup States
   const [lookupState, setLookupState] = useState<LookupState>('idle');
   const [lookupNumberCandidate, setLookupNumberCandidate] = useState<string | null>(null);
+  const [lookupProfile, setLookupProfile] = useState<{ displayName: string | null; about: string | null; avatar?: any } | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Group contacts alphabetically into sections
@@ -220,14 +227,18 @@ export default function NewMessageScreen() {
   const performLookup = useCallback(async (cleanNumber: string) => {
     try {
       setLookupState('loading');
+      setLookupProfile(null);
       const response = await NumbersApi.lookupNumber(cleanNumber);
       if (response.exists) {
         setLookupState('found');
+        setLookupProfile(response.profile || null);
       } else {
         setLookupState('not_found');
+        setLookupProfile(null);
       }
     } catch {
       setLookupState('error');
+      setLookupProfile(null);
     }
   }, []);
 
@@ -541,7 +552,11 @@ export default function NewMessageScreen() {
                     {lookupState === 'loading' ? (
                       <ActivityIndicator size="small" color={colors.accent} />
                     ) : lookupState === 'found' ? (
-                      <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+                      <Avatar
+                        name={lookupProfile?.displayName || lookupNumberCandidate || 'U'}
+                        avatarDescriptor={lookupProfile?.avatar}
+                        size={40}
+                      />
                     ) : lookupState === 'not_found' ? (
                       <Ionicons name="close-circle" size={20} color={colors.error} />
                     ) : lookupState === 'error' ? (
@@ -565,12 +580,14 @@ export default function NewMessageScreen() {
                       <>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           <AppText variant="body" weight="bold" color="text">
-                            Message {lookupNumberCandidate}
+                            {lookupProfile?.displayName || `Message ${lookupNumberCandidate}`}
                           </AppText>
                           <Ionicons name="shield-checkmark" size={13} color={colors.accent} style={{ marginLeft: 5 }} />
                         </View>
                         <AppText variant="caption" color="secondary" style={{ marginTop: 1 }}>
-                          Registered Voxora account • Tap to start chat
+                          {lookupProfile?.about
+                            ? `${lookupProfile.about} • ${lookupNumberCandidate}`
+                            : 'Registered Voxora account • Tap to start chat'}
                         </AppText>
                       </>
                     ) : lookupState === 'not_found' ? (

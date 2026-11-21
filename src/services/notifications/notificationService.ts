@@ -24,6 +24,7 @@ import {
 } from '../../database/repositories/messagesRepository';
 import { conversationsRepository } from '../../database/repositories/conversationsRepository';
 import { SecureSession } from '../storage/secureSession';
+import { accountScope } from '../accounts/accountScope';
 import { getBaseUrl, refreshAccessToken } from '../api/client';
 import { encryptPayload } from '../crypto/messageCrypto';
 import { wsClient } from '../websocket/client';
@@ -257,8 +258,20 @@ class NotificationService {
 
   /**
    * Handles user tapping on a notification to open the conversation.
+   * Resolves against the active account; ignores taps from another account.
    */
   private handleNotificationTap(notification: Notification) {
+    const activeScope = accountScope.getActiveScope();
+    if (!activeScope) {
+      console.log('[NotificationService] Tap ignored: no active account session');
+      return;
+    }
+    const notifAccountId = notification?.data?.accountId;
+    if (notifAccountId && notifAccountId !== activeScope.accountId) {
+      console.log('[NotificationService] Tap ignored: notification belongs to different account');
+      return;
+    }
+
     const phoneNumber = notification?.data?.phoneNumber;
 
     if (phoneNumber && this.navigationRouter) {
@@ -277,6 +290,17 @@ class NotificationService {
    * Centralized event handler for both foreground and background notification interactions.
    */
   public async handleEvent(type: EventType, detail: any, isHeadless: boolean): Promise<void> {
+    const activeScope = accountScope.getActiveScope();
+    if (!activeScope) {
+      console.log('[NotificationService] Event ignored: no active account session');
+      return;
+    }
+    const notifAccountId = detail?.notification?.data?.accountId;
+    if (notifAccountId && notifAccountId !== activeScope.accountId) {
+      console.log('[NotificationService] Event ignored: notification belongs to different account');
+      return;
+    }
+
     const pressActionId = detail?.pressAction?.id;
     const notificationId = detail?.notification?.id;
     const conversationId = detail?.notification?.data?.conversationId;
@@ -483,6 +507,7 @@ class NotificationService {
       data: {
         conversationId,
         phoneNumber: senderNumber,
+        accountId: accountScope.getActiveScope()?.accountId || '',
       },
     };
 
@@ -885,6 +910,12 @@ class NotificationService {
    */
   public async handleBackgroundWake(): Promise<void> {
     console.log('[NotificationService] Headless background wake triggered by FCM data push');
+    const session = await SecureSession.getSession();
+    if (!session) {
+      console.log('[NotificationService] Background wake ignored: no active/stored session');
+      return;
+    }
+
     const hardTimeoutMs = 20000;
 
     const timeoutPromise = new Promise<void>((resolve) => {

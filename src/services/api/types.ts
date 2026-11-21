@@ -1,3 +1,5 @@
+import { AvatarDescriptor } from '@voxora/shared';
+
 export interface ApiErrorPayload {
   code: string;
   message: string;
@@ -49,14 +51,60 @@ export interface ReleaseReservationRequest {
 
 export interface RegisterRequest {
   number: string;
-  secret: string;
+  password: string;
   reservationToken: string;
+  device?: {
+    platform?: 'ios' | 'android' | 'web';
+    deviceId?: string;
+    appVersion?: string;
+  };
+  displayName?: string;
+  about?: string;
+  avatar?: AvatarDescriptor;
 }
 
 export interface RegisterResponse {
   number: string;
   accessToken: string;
   refreshToken: string;
+}
+
+export interface LoginRequest {
+  number: string;
+  password: string;
+  device?: {
+    platform?: 'ios' | 'android' | 'web';
+    deviceId?: string;
+    appVersion?: string;
+  };
+}
+
+export interface LoginResponse {
+  number: string;
+  accessToken: string;
+  refreshToken: string;
+  profile?: {
+    displayName?: string | null;
+    about?: string | null;
+    avatar?: any;
+  } | null;
+}
+
+export interface LogoutRequest {
+  refreshToken: string;
+}
+
+export interface LogoutResponse {
+  success: boolean;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordResponse {
+  success: boolean;
 }
 
 export interface RefreshRequest {
@@ -76,6 +124,26 @@ export interface PushTokenResponse {
   success: boolean;
 }
 
+export interface ProfileResponse {
+  number: string;
+  displayName: string | null;
+  about: string | null;
+  avatar: AvatarDescriptor;
+  profileUpdatedAt: string | null;
+}
+
+export interface UpdateProfileRequest {
+  displayName?: string;
+  about?: string;
+  avatar?: AvatarDescriptor;
+}
+
 export interface NumberLookupResponse {
   exists: boolean;
+  number?: string;
+  profile?: {
+    displayName: string | null;
+    about: string | null;
+    avatar: AvatarDescriptor;
+  };
 }

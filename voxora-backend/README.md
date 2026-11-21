@@ -63,7 +63,7 @@ Database migrations are **NOT** executed automatically during Render deployment 
 
 ### Migration Order
 
-Run the 6 SQL migrations in alphabetical/numerical order:
+Run the 7 SQL migrations in alphabetical/numerical order:
 
 1. `001_initial_onboarding.sql` — Initializes `vox_numbers` and `refresh_tokens` tables.
 2. `002_messaging.sql` — Initializes `message_queue` and `blocks` tables.
@@ -71,6 +71,49 @@ Run the 6 SQL migrations in alphabetical/numerical order:
 4. `004_on_demand_number_reservations.sql` — Adds reservation tokens and IP rate limiting columns.
 5. `005_privacy_settings.sql` — Creates `privacy_settings` table (typing, presence, last seen).
 6. `006_media_blobs.sql` — Creates `media_blobs` table for encrypted multimedia messages.
+7. `007_auth_passwords_and_profiles.sql` — Migrates to Argon2id password hash, public profiles, and profile visibility.
+
+### Wipe Legacy Test Data Command:
+Existing test accounts have no password. To wipe them completely:
+```bash
+DATABASE_URL="postgresql://postgres.[YOUR-REF]:[YOUR-PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres" npm run db:wipe
+```
+Or directly in Postgres SQL console:
+```sql
+TRUNCATE TABLE refresh_tokens, message_queue, blocks, media_blobs, privacy_settings, vox_numbers CASCADE;
+```
+
+---
+
+## 📡 API Endpoint Reference Table
+
+| Method | Path | Auth | Rate Limit | Description |
+|---|---|---|---|---|
+| `GET` | `/health` | Public | None | Fast liveness probe (< 50ms) |
+| `GET` | `/health/deep` | Public | None | PostgreSQL connection check |
+| `GET` | `/v1/numbers/suggest` | Public | 60/min | Suggest & reserve random available Voxora numbers |
+| `POST` | `/v1/numbers/reserve` | Public | 10/min, 20/day/IP | Atomically reserve a user-chosen candidate number |
+| `DELETE` | `/v1/numbers/reservation` | Public | 60/min | Release candidate number reservation |
+| `GET` | `/v1/numbers/:number` | Bearer | 30/min, 100/day | Lookup number existence & public profile (if allowed) |
+| `POST` | `/v1/auth/register` | Public | 20/min | Register number with password, profile & reservation token |
+| `POST` | `/v1/auth/login` | Public | 30/min, Lockout | Argon2id login (revokes old sessions, terminates old WS with 4003) |
+| `POST` | `/v1/auth/refresh` | Public | 60/min | Refresh token rotation with family reuse revocation |
+| `POST` | `/v1/auth/logout` | Bearer/Body | None | Revoke refresh token & delete FCM token in same call |
+| `PUT` | `/v1/auth/password` | Bearer | None | Change account password (revokes other sessions) |
+| `GET` | `/v1/profile/me` | Bearer | None | Retrieve authenticated user's public profile |
+| `PUT` | `/v1/profile` | Bearer | 10/hour | Update display name, about, and avatar descriptor |
+| `GET` | `/v1/privacy` | Bearer | None | Fetch privacy & presence settings |
+| `PUT` | `/v1/privacy` | Bearer | None | Update discoverable, last seen, online, typing, profile visibility |
+| `PUT` | `/v1/devices/push-token` | Bearer | None | Register or update FCM push wake token |
+| `GET` | `/v1/accounts/me` | Bearer | None | Fetch account info (registration timestamp, discoverable) |
+| `DELETE` | `/v1/accounts/me` | Bearer | None | Permanently delete account, retire number, and wipe profile |
+| `GET` | `/v1/blocks` | Bearer | None | List blocked numbers |
+| `PUT` | `/v1/blocks/:number` | Bearer | None | Block target number |
+| `DELETE` | `/v1/blocks/:number` | Bearer | None | Unblock target number |
+| `POST` | `/v1/media/uploads` | Bearer | 30/day | Request signed upload URL for encrypted media |
+| `POST` | `/v1/media/:id/complete` | Bearer | None | Finalize media upload with ciphertext SHA-256 |
+| `GET` | `/v1/media/:id/download` | Bearer | None | Get temporary signed download URL for encrypted media |
+| `GET` | `/v1/ws` | Token in WS | 30 msg/10s | Real-time WebSocket connection |
 
 ### Run Command from Developer Machine:
 

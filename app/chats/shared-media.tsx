@@ -8,13 +8,13 @@ import {
   FlatList,
   Dimensions,
   Platform,
-  Alert,
   StatusBar,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useTheme } from '../../src/theme';
+import { confirm } from '../../src/components/feedback';
 import { attachmentsRepository } from '../../src/database/repositories/attachmentsRepository';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { getConversationId } from '../../src/database/repositories/messagesRepository';
@@ -166,31 +166,27 @@ export default function SharedMediaScreen() {
   const handleDeleteSelected = useCallback(async () => {
     if (selectedIds.size === 0) return;
 
-    Alert.alert(
-      'Delete Selected Media?',
-      `Delete ${selectedIds.size} item(s) from this device?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            for (const id of selectedIds) {
-              const att = attachments.find((a) => a.id === id);
-              if (att?.localPath) {
-                await FileSystem.deleteAsync(att.localPath, { idempotent: true }).catch(() => {});
-              }
-              await attachmentsRepository.updateAttachment(id, {
-                localPath: null,
-                status: 'remote',
-              });
-            }
-            setSelectedIds(new Set());
-            setIsSelectionMode(false);
-          },
-        },
-      ]
-    );
+    const ok = await confirm({
+      title: 'Delete Selected Media?',
+      message: `Delete ${selectedIds.size} item(s) from this device?`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      cancelLabel: 'Cancel',
+    });
+    if (!ok) return;
+
+    for (const id of selectedIds) {
+      const att = attachments.find((a) => a.id === id);
+      if (att?.localPath) {
+        await FileSystem.deleteAsync(att.localPath, { idempotent: true }).catch(() => {});
+      }
+      await attachmentsRepository.updateAttachment(id, {
+        localPath: null,
+        status: 'remote',
+      });
+    }
+    setSelectedIds(new Set());
+    setIsSelectionMode(false);
   }, [attachments, selectedIds]);
 
   // Multi-forward

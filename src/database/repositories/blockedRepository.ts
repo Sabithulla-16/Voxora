@@ -214,6 +214,10 @@ class BlockedRepository implements IBlockedRepository {
       listeners.delete(listener);
     };
   }
+
+  reset(): void {
+    listeners.clear();
+  }
 }
 
 export const blockedRepository = new BlockedRepository();

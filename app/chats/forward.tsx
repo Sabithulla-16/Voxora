@@ -7,13 +7,13 @@ import {
   StyleSheet,
   FlatList,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import { useTheme } from '../../src/theme';
+import { showDialog, confirm } from '../../src/components/feedback';
 import { conversationsRepository } from '../../src/database/repositories/conversationsRepository';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { messagesRepository, getConversationId } from '../../src/database/repositories/messagesRepository';
@@ -188,10 +188,10 @@ export default function ForwardMessageScreen() {
           next.delete(item.id);
         } else {
           if (next.size >= MAX_RECIPIENTS) {
-            Alert.alert(
-              'Limit reached',
-              `You can only forward to up to ${MAX_RECIPIENTS} chats at once.`
-            );
+            showDialog({
+              title: 'Limit reached',
+              message: `You can only forward to up to ${MAX_RECIPIENTS} chats at once.`,
+            });
             return prev;
           }
           next.add(item.id);
@@ -205,6 +205,16 @@ export default function ForwardMessageScreen() {
   // Perform Forward Action
   const handleForward = useCallback(async () => {
     if (selectedIds.size === 0 || originalMessages.length === 0 || isForwarding) return;
+
+    if (selectedIds.size > 1) {
+      const ok = await confirm({
+        title: 'Forward to Multiple Chats',
+        message: `Forward selected message${originalMessages.length > 1 ? 's' : ''} to ${selectedIds.size} chats?`,
+        confirmLabel: 'Forward',
+        cancelLabel: 'Cancel',
+      });
+      if (!ok) return;
+    }
 
     setIsForwarding(true);
     let forwardedCount = 0;

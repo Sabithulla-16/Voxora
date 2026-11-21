@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Dimensions,
   Platform,
-  Alert,
   Modal,
   Share,
   StatusBar,
@@ -17,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useTheme } from '../../src/theme';
+import { showDialog } from '../../src/components/feedback';
 import { attachmentsRepository } from '../../src/database/repositories/attachmentsRepository';
 import { messagesRepository } from '../../src/database/repositories/messagesRepository';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
@@ -175,7 +175,10 @@ export default function ImageViewerScreen() {
       }
     } catch (shareErr: any) {
       console.warn('[MediaViewer] Sharing.shareAsync failed:', shareErr);
-      Alert.alert('Share Error', shareErr?.message || 'Could not share image');
+      showDialog({
+        title: 'Share Error',
+        message: shareErr?.message || 'Could not share image',
+      });
     }
   }, [activeAttachment]);
 
@@ -226,7 +229,10 @@ export default function ImageViewerScreen() {
       });
       showToast('Saved to device storage');
     } catch (err: any) {
-      Alert.alert('Save Failed', err?.message || 'Could not save to gallery');
+      showDialog({
+        title: 'Save Failed',
+        message: err?.message || 'Could not save to gallery',
+      });
     }
   }, [activeAttachment, showToast]);
 
@@ -258,7 +264,10 @@ export default function ImageViewerScreen() {
         setCurrentIndex((prev) => (prev >= remaining.length ? remaining.length - 1 : prev));
       }
     } catch (err: any) {
-      Alert.alert('Delete Failed', err?.message || 'Could not delete image');
+      showDialog({
+        title: 'Delete Failed',
+        message: err?.message || 'Could not delete image',
+      });
     }
   }, [activeAttachment, currentIndex, images, router, showToast]);
 

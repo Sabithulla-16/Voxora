@@ -167,6 +167,7 @@ describe('Privacy, Typing Indicators & Online Presence', () => {
       last_seen_visibility: 'everyone',
       online_visibility: 'everyone',
       typing_enabled: true,
+      profile_visibility: 'everyone',
     });
 
     const putRes = await app.inject({
@@ -178,6 +179,7 @@ describe('Privacy, Typing Indicators & Online Presence', () => {
         online_visibility: 'same_as_last_seen',
         typing_enabled: false,
         discoverable: false,
+        profile_visibility: 'nobody',
       },
     });
     expect(putRes.statusCode).toBe(200);
@@ -187,6 +189,7 @@ describe('Privacy, Typing Indicators & Online Presence', () => {
       last_seen_visibility: 'nobody',
       online_visibility: 'same_as_last_seen',
       typing_enabled: false,
+      profile_visibility: 'nobody',
     });
   });
 

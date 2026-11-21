@@ -27,6 +27,8 @@ interface VerifiedPreviewUser {
   phoneNumber: string;
   avatarInitials: string;
   statusQuote: string;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
 }
 
 const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -118,10 +120,12 @@ export default function AddContactScreen() {
           ? `+91 ${digitsOnly.slice(0, 4)} ${digitsOnly.slice(4)}`
           : `+91 ${digitsOnly}`;
       let exists = false;
+      let profileData: any = null;
 
       try {
         const response = await NumbersApi.lookupNumber(normalizedQuery);
         exists = response.exists;
+        profileData = response.profile || null;
       } catch (err: unknown) {
         // In local/mock mode, provide deterministic demo feedback
         if (digitsOnly === '8400128901' || digitsOnly.endsWith('901') || digitsOnly.endsWith('123001')) {
@@ -133,15 +137,14 @@ export default function AddContactScreen() {
       }
 
       if (exists) {
+        // Precedence: saved local custom name > server profile name > default
         const defaultName = customName.trim()
           ? customName.trim()
-          : digitsOnly === '8400128901'
-          ? 'Kavya Menon'
-          : 'Voxora User';
+          : profileData?.displayName || (digitsOnly === '8400128901' ? 'Kavya Menon' : 'Voxora User');
 
         const inits = defaultName
           .split(' ')
-          .map((n) => n[0])
+          .map((n: string) => n[0])
           .join('')
           .toUpperCase()
           .slice(0, 2);
@@ -150,7 +153,9 @@ export default function AddContactScreen() {
           name: defaultName,
           phoneNumber: `+91 ${formatVoxoraInput(digitsOnly)}`,
           avatarInitials: inits || 'VU',
-          statusQuote: 'Designing quiet interfaces',
+          statusQuote: profileData?.about || 'Designing quiet interfaces',
+          avatarKind: profileData?.avatar?.kind,
+          avatarValue: profileData?.avatar?.value,
         });
         setSearchState('found');
       } else {
@@ -181,6 +186,9 @@ export default function AddContactScreen() {
         phoneNumber: verifiedUser.phoneNumber,
         avatarInitials: inits || 'VU',
         status: verifiedUser.statusQuote,
+        about: verifiedUser.statusQuote,
+        avatarKind: verifiedUser.avatarKind,
+        avatarValue: verifiedUser.avatarValue,
         isOnline: true,
       };
 

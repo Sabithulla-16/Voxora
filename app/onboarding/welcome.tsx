@@ -308,10 +308,10 @@ export default function WelcomeScreen() {
             </View>
           ) : null}
 
-          {/* Primary Button */}
+          {/* Primary Button: Create a number */}
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => router.push('/onboarding/profile-setup')}
+            onPress={() => router.push('/onboarding/number-selection')}
             style={[
               styles.ctaButton,
               {
@@ -321,21 +321,21 @@ export default function WelcomeScreen() {
             ]}
           >
             <AppText variant="bodyLg" weight="semibold" customColor="#FFFFFF">
-              Get Started
+              Create a number
             </AppText>
             <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: spacing.xs }} />
           </TouchableOpacity>
 
-          {/* Secondary Auth Link */}
+          {/* Secondary Button: I already have a number: Log in */}
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => router.push('/onboarding/profile-setup')}
+            onPress={() => router.push('/onboarding/login')}
             style={[styles.secondaryLink, { marginTop: spacing.md }]}
           >
             <AppText variant="subhead" color="secondary">
-              Already have an account?{' '}
+              I already have a number:{' '}
               <AppText variant="subhead" weight="semibold" color="accent">
-                Sign in
+                Log in
               </AppText>
             </AppText>
           </TouchableOpacity>

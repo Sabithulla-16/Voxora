@@ -10,6 +10,8 @@ export interface LocalProfile {
   about: string;
   avatarUri: string | null;
   phoneNumber: string;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
 }
 
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -30,6 +32,7 @@ export interface PrivacySettings {
   typingIndicators: boolean;
   lastSeen: 'everyone' | 'nobody';
   onlineStatus: 'everyone' | 'same_as_last_seen';
+  profileVisibility: 'everyone' | 'nobody';
 }
 
 export interface MediaSettings {
@@ -152,10 +155,12 @@ class SettingsRepository {
     const session = await SecureSession.getSession().catch(() => null);
     const phoneNumber = session?.number || '';
 
-    const [displayName, about, avatarUri] = await Promise.all([
+    const [displayName, about, avatarUri, avatarKind, avatarValue] = await Promise.all([
       this.get('profile.displayName', phoneNumber ? `User ${phoneNumber.slice(-4)}` : 'Voxora User'),
       this.get('profile.about', 'Available on Voxora'),
       this.get('profile.avatarUri', null),
+      this.get('profile.avatarKind', 'initial'),
+      this.get('profile.avatarValue', 'blue'),
     ]);
 
     return {
@@ -163,6 +168,8 @@ class SettingsRepository {
       about: about || 'Available on Voxora',
       avatarUri: avatarUri || null,
       phoneNumber,
+      avatarKind: (avatarKind as any) || 'initial',
+      avatarValue: avatarValue || 'blue',
     };
   }
 
@@ -174,6 +181,8 @@ class SettingsRepository {
     displayName?: string;
     about?: string;
     avatarUri?: string | null;
+    avatarKind?: 'initial' | 'preset';
+    avatarValue?: string;
   }): Promise<void> {
     await this.ensureSeeded();
     const db = await getDatabase();
@@ -188,8 +197,6 @@ class SettingsRepository {
           trimmed,
           now
         );
-        // Also sync to secure storage for fallback
-        await SecureStorage.setItem('display_name', trimmed).catch(() => {});
       }
     }
 
@@ -201,7 +208,6 @@ class SettingsRepository {
         trimmedAbout,
         now
       );
-      await SecureStorage.setItem('profile_status', trimmedAbout).catch(() => {});
     }
 
     if (updates.avatarUri !== undefined) {
@@ -212,11 +218,27 @@ class SettingsRepository {
           updates.avatarUri,
           now
         );
-        await SecureStorage.setItem('avatar_uri', updates.avatarUri).catch(() => {});
       } else {
         await db.runAsync('DELETE FROM local_settings WHERE key = ?', 'profile.avatarUri');
-        await SecureStorage.removeItem('avatar_uri').catch(() => {});
       }
+    }
+
+    if (updates.avatarKind !== undefined) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO local_settings (key, value, updatedAt) VALUES (?, ?, ?)',
+        'profile.avatarKind',
+        updates.avatarKind,
+        now
+      );
+    }
+
+    if (updates.avatarValue !== undefined) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO local_settings (key, value, updatedAt) VALUES (?, ?, ?)',
+        'profile.avatarValue',
+        updates.avatarValue,
+        now
+      );
     }
 
     notifyListeners();
@@ -294,6 +316,7 @@ class SettingsRepository {
       typingIndicatorsStr,
       lastSeenStr,
       onlineStatusStr,
+      profileVisibilityStr,
     ] = await Promise.all([
       this.get('privacy.readReceipts', 'true'),
       this.get('privacy.discoverability', 'true'),
@@ -301,6 +324,7 @@ class SettingsRepository {
       this.get('privacy.typingIndicators', 'true'),
       this.get('privacy.lastSeen', 'everyone'),
       this.get('privacy.onlineStatus', 'everyone'),
+      this.get('privacy.profileVisibility', 'everyone'),
     ]);
 
     return {
@@ -312,6 +336,7 @@ class SettingsRepository {
       onlineStatus: (onlineStatusStr === 'same_as_last_seen' ? 'same_as_last_seen' : 'everyone') as
         | 'everyone'
         | 'same_as_last_seen',
+      profileVisibility: (profileVisibilityStr === 'nobody' ? 'nobody' : 'everyone') as 'everyone' | 'nobody',
     };
   }
 
@@ -325,6 +350,7 @@ class SettingsRepository {
       typing_enabled?: boolean;
       last_seen_visibility?: 'everyone' | 'nobody';
       online_visibility?: 'everyone' | 'same_as_last_seen';
+      profile_visibility?: 'everyone' | 'nobody';
     } = {};
 
     if (updates.readReceipts !== undefined) {
@@ -348,6 +374,10 @@ class SettingsRepository {
     if (updates.onlineStatus !== undefined) {
       await this.set('privacy.onlineStatus', updates.onlineStatus);
       serverPayload.online_visibility = updates.onlineStatus;
+    }
+    if (updates.profileVisibility !== undefined) {
+      await this.set('privacy.profileVisibility', updates.profileVisibility);
+      serverPayload.profile_visibility = updates.profileVisibility;
     }
 
     if (Object.keys(serverPayload).length > 0) {
@@ -384,6 +414,9 @@ class SettingsRepository {
         if (serverSettings.online_visibility) {
           await this.set('privacy.onlineStatus', serverSettings.online_visibility);
         }
+        if (serverSettings.profile_visibility) {
+          await this.set('privacy.profileVisibility', serverSettings.profile_visibility);
+        }
       }
     } catch {
       // Offline or network error: keep local SQLite values
@@ -403,6 +436,7 @@ class SettingsRepository {
           typing_enabled: current.typingIndicators,
           last_seen_visibility: current.lastSeen,
           online_visibility: current.onlineStatus,
+          profile_visibility: current.profileVisibility,
         });
         await this.set('privacy.pending_sync', 'false');
       } else {
@@ -510,6 +544,14 @@ class SettingsRepository {
     return () => {
       listeners.delete(listener);
     };
+  }
+
+  /**
+   * Resets in-memory listeners and seeded flag when the active account changes.
+   */
+  reset(): void {
+    this.seeded = false;
+    listeners.clear();
   }
 }
 

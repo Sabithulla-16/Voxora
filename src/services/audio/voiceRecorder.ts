@@ -1,5 +1,6 @@
-import { AppState, AppStateStatus, Linking, Alert, Platform } from 'react-native';
+import { AppState, AppStateStatus, Linking, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { showDialog } from '../../components/feedback';
 import {
   type AudioRecorder,
   AudioModule,
@@ -118,14 +119,19 @@ class VoiceRecorderService {
       }
 
       if (!requested.canAskAgain) {
-        Alert.alert(
-          'Microphone Permission Required',
-          'Voxora needs microphone access to record voice messages. Please enable it in system settings.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: () => Linking.openSettings() },
-          ]
-        );
+        showDialog({
+          title: 'Microphone Permission Required',
+          message: 'Voxora needs microphone access to record voice messages. Please enable it in system settings.',
+          primaryAction: {
+            label: 'Open Settings',
+            onPress: () => {
+              void Linking.openSettings();
+            },
+          },
+          secondaryAction: {
+            label: 'Cancel',
+          },
+        });
       }
       return false;
     } catch (e) {

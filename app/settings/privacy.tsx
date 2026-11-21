@@ -29,12 +29,14 @@ export default function PrivacySettingsScreen() {
     typingIndicators: true,
     lastSeen: 'everyone',
     onlineStatus: 'everyone',
+    profileVisibility: 'everyone',
   });
   const [loading, setLoading] = useState(true);
 
   // Modals for selection
   const [lastSeenModalVisible, setLastSeenModalVisible] = useState(false);
   const [onlineStatusModalVisible, setOnlineStatusModalVisible] = useState(false);
+  const [profileVisibilityModalVisible, setProfileVisibilityModalVisible] = useState(false);
 
   // Load persisted privacy settings
   useEffect(() => {
@@ -97,6 +99,12 @@ export default function PrivacySettingsScreen() {
     setSettings((prev) => ({ ...prev, onlineStatus: val }));
     await settingsRepository.updatePrivacySettings({ onlineStatus: val });
     setOnlineStatusModalVisible(false);
+  }, []);
+
+  const handleSelectProfileVisibility = useCallback(async (val: 'everyone' | 'nobody') => {
+    setSettings((prev) => ({ ...prev, profileVisibility: val }));
+    await settingsRepository.updatePrivacySettings({ profileVisibility: val });
+    setProfileVisibilityModalVisible(false);
   }, []);
 
   return (
@@ -314,6 +322,31 @@ export default function PrivacySettingsScreen() {
                 <Ionicons name="chevron-forward" size={16} color={colors.secondary} />
               </View>
             </TouchableOpacity>
+
+            <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+            {/* Row: Who can see my name and about */}
+            <TouchableOpacity
+              style={styles.optionRow}
+              onPress={() => setProfileVisibilityModalVisible(true)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.optionRowLeft}>
+                <Ionicons name="person-circle-outline" size={20} color={colors.accent} style={styles.rowIcon} />
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>Who can see my name and about</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.secondary }]}>
+                    Allow other users to see your display name and about info when searching your number.
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.valueWithChevron}>
+                <Text style={[styles.currentValueText, { color: colors.text }]}>
+                  {settings.profileVisibility === 'nobody' ? 'Nobody' : 'Everyone'}
+                </Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.secondary} />
+              </View>
+            </TouchableOpacity>
           </View>
 
           {/* Reciprocity Note */}
@@ -439,6 +472,55 @@ export default function PrivacySettingsScreen() {
                 <Ionicons name="checkmark" size={20} color={colors.accent} />
               )}
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ----------------------------------------------------------- */}
+      {/* MODAL: PROFILE VISIBILITY (Name and About)                  */}
+      {/* ----------------------------------------------------------- */}
+      <Modal
+        visible={profileVisibilityModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProfileVisibilityModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setProfileVisibilityModalVisible(false)}
+          />
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{"Who can see my Name and About"}</Text>
+
+            <TouchableOpacity
+              style={styles.modalOption}
+              onPress={() => handleSelectProfileVisibility('everyone')}
+            >
+              <Text style={[styles.modalOptionText, { color: colors.text }]}>Everyone</Text>
+              {settings.profileVisibility !== 'nobody' && (
+                <Ionicons name="checkmark" size={20} color={colors.accent} />
+              )}
+            </TouchableOpacity>
+
+            <View style={[styles.modalDivider, { backgroundColor: colors.border }]} />
+
+            <TouchableOpacity
+              style={styles.modalOption}
+              onPress={() => handleSelectProfileVisibility('nobody')}
+            >
+              <Text style={[styles.modalOptionText, { color: colors.text }]}>Nobody</Text>
+              {settings.profileVisibility === 'nobody' && (
+                <Ionicons name="checkmark" size={20} color={colors.accent} />
+              )}
+            </TouchableOpacity>
+
+            <View style={[styles.modalNoteBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)' }]}>
+              <Text style={[styles.modalNoteText, { color: colors.secondary }]}>
+                {"When set to Nobody, people looking up your number will not see your name, about text, or generated avatar."}
+              </Text>
+            </View>
           </View>
         </View>
       </Modal>

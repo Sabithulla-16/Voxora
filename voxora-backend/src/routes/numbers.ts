@@ -20,6 +20,9 @@ export function createNumberRoutes(
 
   // In-memory daily reserve rate tracking per IP
   const dailyIpTracker = new Map<string, { count: number; resetAt: number }>();
+  // In-memory daily lookup rate tracking per account
+  const dailyLookupTracker = new Map<string, { count: number; resetAt: number }>();
+  const LOOKUP_DAILY_CAP_PER_ACCOUNT = 100;
 
   function checkDailyCap(ip: string): boolean {
     const now = Date.now();
@@ -29,6 +32,20 @@ export function createNumberRoutes(
       return true;
     }
     if (entry.count >= config.RESERVE_DAILY_CAP_PER_IP) {
+      return false;
+    }
+    entry.count++;
+    return true;
+  }
+
+  function checkLookupDailyCap(accountNumber: string): boolean {
+    const now = Date.now();
+    const entry = dailyLookupTracker.get(accountNumber);
+    if (!entry || now > entry.resetAt) {
+      dailyLookupTracker.set(accountNumber, { count: 1, resetAt: now + 24 * 60 * 60 * 1000 });
+      return true;
+    }
+    if (entry.count >= LOOKUP_DAILY_CAP_PER_ACCOUNT) {
       return false;
     }
     entry.count++;
@@ -185,6 +202,15 @@ export function createNumberRoutes(
         },
       },
       handler: async (request, reply) => {
+        const callerNumber = request.userNumber!;
+        if (!checkLookupDailyCap(callerNumber)) {
+          return reply.status(429).send({
+            error: 'Too Many Requests',
+            code: 'DAILY_LOOKUP_CAP_EXCEEDED',
+            message: 'Daily lookup limit reached for this account. Please try again tomorrow.',
+          });
+        }
+
         const parseResult = NumberLookupParamSchema.safeParse(request.params);
         if (!parseResult.success) {
           return reply.status(400).send({
@@ -199,9 +225,34 @@ export function createNumberRoutes(
         // A number exists on Voxora if it has status === 'taken' (registered account) and is discoverable
         const exists = Boolean(record && record.status === 'taken' && record.discoverable !== false);
 
-        // Returns { exists: boolean } ONLY. Never return secret_hash, fcm_token, or other fields.
+        if (!exists) {
+          return reply.status(200).send({
+            exists: false,
+          });
+        }
+
+        // Target exists and is discoverable. Check if profile should be returned.
+        // Conditions: target's profile_visibility === 'everyone' AND neither side has blocked the other.
+        const targetPrivacy = await db.getPrivacySettings(record!.number);
+        const isProfileVisible = (targetPrivacy?.profile_visibility ?? 'everyone') === 'everyone';
+        const isBlocked = await db.isBlockedBidirectional(callerNumber, record!.number);
+
+        if (isProfileVisible && !isBlocked) {
+          const profile = await db.getProfile(record!.number);
+          if (profile) {
+            return reply.status(200).send({
+              exists: true,
+              profile: {
+                displayName: profile.displayName,
+                about: profile.about,
+                avatar: profile.avatar,
+              },
+            });
+          }
+        }
+
         return reply.status(200).send({
-          exists,
+          exists: true,
         });
       },
     });

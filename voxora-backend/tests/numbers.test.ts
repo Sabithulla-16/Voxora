@@ -132,7 +132,8 @@ describe('Voxora On-Demand Number Reservation & Suggestion Endpoints', () => {
       url: '/v1/auth/register',
       payload: {
         number: retiredNumber,
-        secret: 'a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0',
+        password: 'StrongPassword123!',
+        displayName: 'Test User',
         reservationToken: 'arbitrary_fake_token',
       },
     });
@@ -164,7 +165,8 @@ describe('Voxora On-Demand Number Reservation & Suggestion Endpoints', () => {
       url: '/v1/auth/register',
       payload: {
         number: targetNumber,
-        secret: 'a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0',
+        password: 'StrongPassword123!',
+        displayName: 'Test User',
         reservationToken,
       },
     });

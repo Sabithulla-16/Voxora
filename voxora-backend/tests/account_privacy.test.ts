@@ -80,7 +80,7 @@ describe('Account & Privacy Endpoints', () => {
         },
       });
       expect(lookup1.statusCode).toBe(200);
-      expect(JSON.parse(lookup1.payload)).toEqual({ exists: true });
+      expect(JSON.parse(lookup1.payload).exists).toBe(true);
 
       // 2. Set discoverability to false
       const putRes = await app.inject({
@@ -138,7 +138,7 @@ describe('Account & Privacy Endpoints', () => {
         },
       });
       expect(lookup3.statusCode).toBe(200);
-      expect(JSON.parse(lookup3.payload)).toEqual({ exists: true });
+      expect(JSON.parse(lookup3.payload).exists).toBe(true);
     });
   });
 

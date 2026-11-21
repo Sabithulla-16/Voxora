@@ -50,6 +50,16 @@ The connection is closed immediately with code `4001` and reason `"Invalid or ex
 - Rate limit: **30 messages per 10-second sliding window** per WebSocket connection.
 - If exceeded, the server terminates the connection with WebSocket close code `1008` (`Policy Violation`).
 
+### 2.4 WebSocket Close Codes
+| Code | Reason | Meaning | Client Behavior |
+|---|---|---|---|
+| `1000` | Normal Closure | Normal client or server disconnect | Do not auto-reconnect if initiated by user |
+| `1012` | Service Restarting | Backend rolling deploy / restart | Reconnect after short exponential backoff (~2.5s) |
+| `1008` | Policy Violation | Message or typing rate limit exceeded | Backoff and reconnect |
+| `4001` | Unauthorized | Auth timeout or token expired | Refresh access token using refresh token, then reconnect |
+| `4002` | Session Revoked | Token family revoked due to reuse | Sign out locally, return to Welcome |
+| `4003` | Signed in on another device | Account logged in from a second device | Sign out locally, retain data, show "Signed in on another device" dialog |
+
 ---
 
 ## 3. Client -> Server Events
@@ -417,3 +427,45 @@ Blocks are managed via authenticated REST endpoints and synchronized to client d
    - When enabled, the **SENDER's device** fetches OpenGraph metadata and image data URI for the first HTTPS link in the message just before sending, embedding the preview into the encrypted message payload.
    - **Receivers never make any network requests to the target website** to fetch preview cards or images, protecting receivers against IP disclosure and third-party tracking.
    - Outgoing preview fetches have a 3.5s timeout, 64 KB HTML slice cap, <= 25 KB embedded image data URI cap, `credentials: 'omit'` (no cookies), and are never executed when in a conversation with a blocked contact. Results are cached in SQLite.
+
+---
+
+## 7. Authentication, Password Policy & Server-Side Public Profiles
+
+### 7.1 Password Policy
+- **Minimum Length**: 8 characters
+- **Maximum Length**: 128 characters
+- **Common Passwords**: Reject top easily guessed passwords (bundled blacklist)
+- **Number Equality**: Password cannot be equal to the user's phone number or 10-digit subscriber number
+- **Storage**: Argon2id (`memoryCost: 65536`, `timeCost: 3`, `parallelism: 4`) with cryptographically secure random salt
+
+### 7.2 Escalating Lockout & Anti-Enumeration
+- **Lockout Schedule**:
+  - 1-4 failures: standard 401 response
+  - 5 failures: 1 minute (60s) lockout (429 Too Many Requests)
+  - 6 failures: 5 minutes (300s) lockout
+  - 7+ failures: 15 minutes (900s) lockout
+- **Anti-Enumeration**: Lockout counters are tracked per-number and per-IP before checking database existence. Unregistered and registered numbers experience identical timing and lockout behavior. Unknown numbers trigger a constant-time dummy Argon2id hash.
+- **Generic Error**: Unauthorized responses always return `{ "error": "Unauthorized", "message": "Invalid number or password" }`.
+
+### 7.3 Multi-Device & Session Revocation
+- **Single Active Device Policy**: On successful login:
+  - All existing sessions and refresh tokens for that account are revoked.
+  - The previous device's FCM push token is removed (`fcm_token = null`).
+  - The previous device's active WebSocket connection is closed with code `4003` (`Signed in on another device`).
+- **Logout Endpoint (`POST /v1/auth/logout`)**:
+  - Revokes the session refresh token AND deletes the device's FCM token in the same call.
+
+### 7.4 Public Profile & Lookup Endpoint (`GET /v1/numbers/:number`)
+- **Server-Side Profile**:
+  - `displayName`: 1-40 characters, sanitized Unicode NFC, control and bidi-override characters stripped.
+  - `about`: max 140 characters.
+  - `avatar`: descriptor `{ kind: 'initial' | 'preset', value: string }` validated against allowed palette/presets. Zero raw avatar images are stored on the server.
+- **Lookup Response Rules**:
+  - If target is discoverable (`discoverable !== false`), target's `profile_visibility === 'everyone'`, and neither party has blocked the other:
+    Returns `{ "exists": true, "profile": { "displayName": "...", "about": "...", "avatar": { ... } } }`.
+  - If target exists but profile is hidden (by visibility or blocks):
+    Returns `{ "exists": true }`.
+  - If target is unregistered, retired, or undiscoverable:
+    Returns `{ "exists": false }`.
+  - Identical JSON shape prevents timing and enumeration leaks.

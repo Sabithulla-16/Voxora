@@ -4,6 +4,9 @@ export interface UserProfile {
   phoneNumber: string;
   avatarUri?: string;
   status?: string;
+  about?: string;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
   joinedAt: string;
 }
 
@@ -14,6 +17,10 @@ export interface Contact {
   avatarUri?: string;
   avatarInitials?: string;
   status?: string;
+  about?: string;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
+  profileUpdatedAt?: string;
   isOnline?: boolean;
 }
 

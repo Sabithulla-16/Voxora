@@ -12,6 +12,15 @@ import { conversationsRepository } from '../../database/repositories/conversatio
 import { settingsRepository } from '../../database/repositories/settingsRepository';
 import { Attachment, AttachmentKind, MediaWirePayload } from '../../types/attachment';
 import { Message } from '../../types/message';
+import { accountScope } from '../accounts/accountScope';
+
+function getMediaDir(conversationId: string): string {
+  const scope = accountScope.getActiveScope();
+  if (scope) {
+    return `${scope.mediaDirectory}${conversationId}/`;
+  }
+  return `${FileSystem.documentDirectory}media/${conversationId}/`;
+}
 
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -1011,7 +1020,7 @@ class MediaTransport {
 
       // 5. Save decrypted file to local media directory
       const tWrite = Date.now();
-      const mediaDir = `${FileSystem.documentDirectory}media/${attachment.conversationId}/`;
+      const mediaDir = getMediaDir(attachment.conversationId);
       await FileSystem.makeDirectoryAsync(mediaDir, { intermediates: true });
       const finalLocalPath = `${mediaDir}${attachment.fileName}`;
 
@@ -1098,7 +1107,7 @@ class MediaTransport {
     if (actualLocalPath.startsWith('content://')) {
       try {
         const sanitizedName = (attachment.fileName || `DOC_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, '_');
-        const destDir = `${FileSystem.documentDirectory}media/${attachment.conversationId}/`;
+        const destDir = getMediaDir(attachment.conversationId);
         await FileSystem.makeDirectoryAsync(destDir, { intermediates: true }).catch(() => {});
         const finalPath = `${destDir}${Date.now()}_${sanitizedName}`;
         await FileSystem.copyAsync({
@@ -1163,6 +1172,30 @@ class MediaTransport {
       kind: sourceAtt.kind,
       isForwarded: true,
     });
+  }
+
+  /**
+   * Aborts all active in-flight media transfers and purges local transport queues/caches.
+   */
+  public reset(): void {
+    this.activeUploads.forEach((job) => {
+      try {
+        job.cancel();
+      } catch {
+        // Ignore
+      }
+    });
+    this.activeDownloads.forEach((job) => {
+      try {
+        job.cancel();
+      } catch {
+        // Ignore
+      }
+    });
+    this.activeUploads.clear();
+    this.activeDownloads.clear();
+    this.activeDownloadPromises.clear();
+    this.signedUrlCache.clear();
   }
 }
 

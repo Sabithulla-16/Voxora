@@ -15,4 +15,6 @@ export interface ConversationSummary {
   unreadCount: number;
   isOutgoing: boolean;
   deliveryStatus?: MessageDeliveryStatus;
+  avatarKind?: 'initial' | 'preset';
+  avatarValue?: string;
 }

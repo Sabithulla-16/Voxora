@@ -6,7 +6,6 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
-  Alert,
   Modal,
   Share,
   StatusBar,
@@ -19,6 +18,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 import * as Sharing from 'expo-sharing';
 import { useTheme } from '../../src/theme';
+import { showDialog } from '../../src/components/feedback';
 import { attachmentsRepository } from '../../src/database/repositories/attachmentsRepository';
 import { messagesRepository } from '../../src/database/repositories/messagesRepository';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
@@ -176,7 +176,10 @@ export default function DocumentPreviewScreen() {
   const handleOpenWith = useCallback(async () => {
     setIsMoreMenuVisible(false);
     if (!attachment?.localPath) {
-      Alert.alert('Notice', 'File is not downloaded locally yet');
+      showDialog({
+        title: 'Notice',
+        message: 'File is not downloaded locally yet',
+      });
       return;
     }
 
@@ -210,7 +213,10 @@ export default function DocumentPreviewScreen() {
       }
     } catch (shareErr: any) {
       console.warn('[DocPreview] Sharing.shareAsync failed:', shareErr);
-      Alert.alert('Share Error', shareErr?.message || 'Could not share document');
+      showDialog({
+        title: 'Share Error',
+        message: shareErr?.message || 'Could not share document',
+      });
     }
   }, [attachment]);
 
@@ -261,7 +267,10 @@ export default function DocumentPreviewScreen() {
       });
       showToast('Document saved');
     } catch (err: any) {
-      Alert.alert('Save Failed', err?.message || 'Could not save document');
+      showDialog({
+        title: 'Save Failed',
+        message: err?.message || 'Could not save document',
+      });
     }
   }, [attachment, showToast]);
 
@@ -281,7 +290,10 @@ export default function DocumentPreviewScreen() {
       showToast('Local copy removed from cache');
       router.back();
     } catch (err: any) {
-      Alert.alert('Delete Failed', err?.message || 'Could not delete local file');
+      showDialog({
+        title: 'Delete Failed',
+        message: err?.message || 'Could not delete local file',
+      });
     }
   }, [attachment, router, showToast]);
 

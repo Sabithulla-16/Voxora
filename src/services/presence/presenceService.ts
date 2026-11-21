@@ -72,9 +72,23 @@ class PresenceService {
   private lastTypingSentTime = new Map<string, number>();
   private typingIdleTimers = new Map<string, NodeJS.Timeout>();
   private isLocallyTyping = new Map<string, boolean>();
+  private typingIndicatorsEnabled: boolean = true;
 
   constructor() {
     this.setupWsListeners();
+    this.initPrivacyCache();
+  }
+
+  private initPrivacyCache() {
+    settingsRepository.getPrivacySettings().then((s) => {
+      this.typingIndicatorsEnabled = s.typingIndicators;
+    }).catch(() => {});
+
+    settingsRepository.subscribe(() => {
+      settingsRepository.getPrivacySettings().then((s) => {
+        this.typingIndicatorsEnabled = s.typingIndicators;
+      }).catch(() => {});
+    });
   }
 
   private setupWsListeners() {
@@ -290,9 +304,8 @@ class PresenceService {
    * Throttles typing.start to at most once every ~3 seconds.
    * Auto-schedules typing.stop after 5s idle.
    */
-  public async handleUserKeystroke(targetNumber: string): Promise<void> {
-    const settings = await settingsRepository.getPrivacySettings();
-    if (!settings.typingIndicators) {
+  public handleUserKeystroke(targetNumber: string): void {
+    if (!this.typingIndicatorsEnabled) {
       return;
     }
 
@@ -340,6 +353,25 @@ class PresenceService {
         to: targetNumber,
       });
     }
+  }
+
+  /**
+   * Clears all in-memory presence maps, timers, and component subscriptions.
+   */
+  public reset(): void {
+    this.typingTimeouts.forEach((timer) => clearTimeout(timer));
+    this.typingTimeouts.clear();
+
+    this.typingIdleTimers.forEach((timer) => clearTimeout(timer));
+    this.typingIdleTimers.clear();
+
+    this.presenceMap.clear();
+    this.activeSubscriptions.clear();
+    this.originalNumbers.clear();
+    this.listeners.clear();
+    this.typingListeners.clear();
+    this.lastTypingSentTime.clear();
+    this.isLocallyTyping.clear();
   }
 }
 

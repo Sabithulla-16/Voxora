@@ -36,6 +36,8 @@ interface ConversationRow {
   unreadCount: number;
   isOutgoing: number;
   deliveryStatus: string | null;
+  avatarKind?: string | null;
+  avatarValue?: string | null;
 }
 
 function mapRowToConversation(row: ConversationRow): ConversationSummary {
@@ -54,6 +56,8 @@ function mapRowToConversation(row: ConversationRow): ConversationSummary {
     unreadCount: row.unreadCount,
     isOutgoing: row.isOutgoing === 1,
     deliveryStatus: (row.deliveryStatus as MessageDeliveryStatus) ?? 'delivered',
+    avatarKind: (row.avatarKind as any) ?? undefined,
+    avatarValue: row.avatarValue ?? undefined,
   };
 }
 
@@ -353,6 +357,13 @@ class ConversationsRepository implements IConversationsRepository {
     return () => {
       listeners.delete(listener);
     };
+  }
+
+  /**
+   * Resets in-memory listeners when the active account changes.
+   */
+  reset(): void {
+    listeners.clear();
   }
 }
 

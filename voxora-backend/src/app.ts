@@ -18,6 +18,7 @@ import { createDeviceRoutes } from './routes/devices.js';
 import { createBlockRoutes } from './routes/blocks.js';
 import { createAccountRoutes } from './routes/account.js';
 import { createPrivacyRoutes } from './routes/privacy.js';
+import { createProfileRoutes } from './routes/profile.js';
 import { createMediaRoutes } from './routes/media.js';
 import { transcribeRoutes } from './routes/transcribe.js';
 import { createWebSocketRoutes } from './routes/ws.js';
@@ -113,6 +114,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.register(createBlockRoutes(blockService, authService));
   app.register(createAccountRoutes(authService, db));
   app.register(createPrivacyRoutes(authService, db));
+  app.register(createProfileRoutes(numberService, authService));
   app.register(createMediaRoutes(authService, db));
   app.register(transcribeRoutes);
 

@@ -3,7 +3,7 @@ import { View, Animated, StyleSheet, Easing, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen, AppText, VoxoraLogo } from '../../src/components';
 import { useTheme } from '../../src/theme';
-import { SecureSession, AuthApi, DevicesApi } from '../../src/services';
+import { SecureSession, AuthApi, DevicesApi, accountLifecycle } from '../../src/services';
 import { serverHealth } from '../../src/services/api/serverHealth';
 
 const { width } = Dimensions.get('window');
@@ -122,23 +122,27 @@ export default function SplashScreen() {
       let destination: '/(tabs)/chats' | '/onboarding/welcome' = '/onboarding/welcome';
 
       try {
+        // Run safe, idempotent migration of legacy data if needed
+        await accountLifecycle.migrateLegacyDataIfNeeded();
+
         const session = await SecureSession.getSession();
-        if (session) {
+        if (session?.number) {
           try {
-            // Attempt token refresh on startup
-            await AuthApi.refresh();
-            // Retry sending any push token that previously failed
-            await DevicesApi.syncPendingPushToken();
-            destination = '/(tabs)/chats';
-          } catch (refreshErr: any) {
-            // If the network is down or timed out, but a session is stored, still go to Chats (local-first)
-            if (refreshErr?.code === 'NETWORK_ERROR' || refreshErr?.code === 'TIMEOUT') {
-              destination = '/(tabs)/chats';
-            } else {
-              // Token invalid or revoked -> clear local storage and go to Welcome
-              await SecureSession.clearSession();
-              destination = '/onboarding/welcome';
+            await accountLifecycle.openAccount(session.number);
+            try {
+              // Attempt token refresh on startup
+              await AuthApi.refresh();
+            } catch (refreshErr: any) {
+              // If the network is down or timed out, but a session is stored, still go to Chats (local-first)
+              if (refreshErr?.code !== 'NETWORK_ERROR' && refreshErr?.code !== 'TIMEOUT') {
+                // Token invalid or revoked -> close session locally (keep data) and go to Welcome
+                await accountLifecycle.closeAccount({ eraseData: false });
+                destination = '/onboarding/welcome';
+              }
             }
+            destination = '/(tabs)/chats';
+          } catch {
+            destination = '/onboarding/welcome';
           }
         }
       } catch {

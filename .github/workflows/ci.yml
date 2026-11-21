@@ -1,0 +1,40 @@
+name: Voxora CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    name: Typecheck & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Root Dependencies
+        run: npm install
+
+      - name: Build Shared Package
+        run: npm run build --prefix packages/shared
+
+      - name: App Typecheck (tsc --noEmit)
+        run: npx tsc --noEmit
+
+      - name: Run App Error Unit Tests
+        run: npx tsx tests/appError.test.ts
+
+      - name: Install Backend Dependencies
+        run: npm install --prefix voxora-backend
+
+      - name: Run Backend Vitest Test Suite (97 tests)
+        run: npm test --prefix voxora-backend

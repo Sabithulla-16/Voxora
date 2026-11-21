@@ -8,11 +8,11 @@ import {
   SectionList,
   Modal,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, AppText } from '../../src/components';
+import { showDialog } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
 import { Contact } from '../../src/types';
@@ -137,11 +137,19 @@ export default function ContactsListScreen() {
 
   // Quick Action calls
   const handleQuickCall = useCallback((contact: Contact) => {
-    Alert.alert('Voice Call', `Direct voice calling to ${contact.name} isn't available yet.`);
+    showDialog({
+      title: 'Voice Call',
+      message: `Direct voice calling to ${contact.name} isn't available yet.`,
+      primaryAction: { label: 'Understood' },
+    });
   }, []);
 
   const handleQuickVideo = useCallback((contact: Contact) => {
-    Alert.alert('Video Call', `High-definition video calling with ${contact.name} isn't available yet.`);
+    showDialog({
+      title: 'Video Call',
+      message: `High-definition video calling with ${contact.name} isn't available yet.`,
+      primaryAction: { label: 'Understood' },
+    });
   }, []);
 
   // Open Action Sheet Modal

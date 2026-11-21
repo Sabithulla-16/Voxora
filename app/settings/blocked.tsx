@@ -8,11 +8,11 @@ import {
   ActivityIndicator,
   Modal,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, VoxoraLogo } from '../../src/components';
+import { showDialog } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { blockedRepository, BlockedContactItem } from '../../src/database/repositories/blockedRepository';
 
@@ -86,10 +86,10 @@ export default function BlockedContactsScreen() {
       setSelectedContact(null);
     } catch {
       // Keep local state consistent on failure
-      Alert.alert(
-        'Unblock Failed',
-        'Could not unblock contact on the server. Please check your connection and try again.'
-      );
+      showDialog({
+        title: 'Unblock Failed',
+        message: 'Could not unblock contact on the server. Please check your connection and try again.',
+      });
     } finally {
       setIsUnblocking(false);
     }

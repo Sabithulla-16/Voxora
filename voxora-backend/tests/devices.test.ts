@@ -7,7 +7,7 @@ describe('Device Endpoints', () => {
   let db: MemoryDatabase;
   let app: FastifyInstance;
 
-  const validSecret = 'a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0';
+  const validPassword = 'StrongPassword123!';
   const testFcmToken = 'fcm_mock_token_abcdef1234567890_test_device_key';
 
   beforeEach(async () => {
@@ -30,8 +30,9 @@ describe('Device Endpoints', () => {
       url: '/v1/auth/register',
       payload: {
         number,
-        secret: validSecret,
+        password: validPassword,
         reservationToken,
+        displayName: 'Test User',
       },
     });
 
