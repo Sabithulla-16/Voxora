@@ -695,9 +695,9 @@ class CallManager {
       return;
     }
 
-    this.clearRingTimer();
-    try { await notifee.cancelNotification(`call_${this.activeCall.callId}`); } catch {}
     this.activeCall.state = 'connecting';
+    this.clearRingTimer();
+    notifee.cancelNotification(`call_${this.activeCall.callId}`).catch(() => {});
     this.notify();
 
     // Caller creates offer and sends to callee

@@ -10,7 +10,7 @@ import {
   Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Line } from 'react-native-svg';
 import { Screen, AppText } from '../../src/components';
 import { Avatar } from '../../src/components/Avatar';
@@ -35,11 +35,20 @@ function VoxoraBrandWave({ size = 18, color }: { size?: number; color: string })
 
 export default function ActiveCallScreen() {
   const { colors, isDark } = useTheme();
+  const params = useLocalSearchParams<{ startCallNumber?: string; kind?: string }>();
   const [activeCall, setActiveCall] = useState<ActiveCallInfo | null>(
     callManager.getActiveCall()
   );
 
   const hasDismissedRef = useRef(false);
+
+  useEffect(() => {
+    if (params.startCallNumber && !callManager.getActiveCall()) {
+      const raw = params.startCallNumber.trim();
+      const normalized = raw.startsWith('+') ? raw : '+' + raw.replace(/^\+*/, '');
+      callManager.startCall(normalized, (params.kind as 'voice' | 'video') || 'voice');
+    }
+  }, [params.startCallNumber, params.kind]);
 
   // Sheets visibility
   const [showKeypad, setShowKeypad] = useState(false);

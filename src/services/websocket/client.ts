@@ -18,6 +18,7 @@ class WebSocketClient {
   private revocationListeners = new Set<RevocationListener>();
   private appStateSubscription: { remove: () => void } | null = null;
   private authTimeout: NodeJS.Timeout | null = null;
+  private isConnecting = false;
 
   constructor() {
     this.setupAppStateListener();
@@ -93,6 +94,7 @@ class WebSocketClient {
    */
   public async connect(): Promise<void> {
     if (this.isPaused) return;
+    if (this.isConnecting) return;
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -102,20 +104,21 @@ class WebSocketClient {
       this.reconnectTimer = null;
     }
 
-    const token = await SecureSession.getAccessToken();
-    if (!token) {
-      // User is not logged in yet
-      this.setState('disconnected');
-      return;
-    }
-
-    const baseUrl = getBaseUrl();
-    const wsUrl = baseUrl.replace(/^http/, 'ws') + '/v1/ws';
-
-    this.setState('connecting');
-    console.log('[WebSocketClient] Connecting to:', wsUrl);
-
+    this.isConnecting = true;
     try {
+      const token = await SecureSession.getAccessToken();
+      if (!token) {
+        // User is not logged in yet
+        this.setState('disconnected');
+        return;
+      }
+
+      const baseUrl = getBaseUrl();
+      const wsUrl = baseUrl.replace(/^http/, 'ws') + '/v1/ws';
+
+      this.setState('connecting');
+      console.log('[WebSocketClient] Connecting to:', wsUrl);
+
       this.socket = new WebSocket(wsUrl);
 
       this.socket.onopen = async () => {
@@ -196,6 +199,8 @@ class WebSocketClient {
     } catch {
       this.setState('disconnected');
       this.scheduleReconnect();
+    } finally {
+      this.isConnecting = false;
     }
   }
 
