@@ -3,7 +3,12 @@ import { IFCMSender, fcmSender, PushWakeKind } from '../modules/notifications/fc
 
 export interface IFcmService {
   sendWakeForRecipient(recipientNumber: string, kind?: PushWakeKind): Promise<boolean>;
-  sendCallWake(recipientNumber: string, callId: string, kind?: 'incoming_call' | 'missed_call'): Promise<boolean>;
+  sendCallWake(
+    recipientNumber: string,
+    callId: string,
+    kind?: 'incoming_call' | 'missed_call',
+    extraData?: Record<string, string>
+  ): Promise<boolean>;
   getSender(): IFCMSender;
   resetThrottle(recipientNumber?: string): void;
 }
@@ -84,18 +89,22 @@ export class FcmService implements IFcmService {
   async sendCallWake(
     recipientNumber: string,
     callId: string,
-    kind: 'incoming_call' | 'missed_call' = 'incoming_call'
+    kind: 'incoming_call' | 'missed_call' = 'incoming_call',
+    extraData: Record<string, string> = {}
   ): Promise<boolean> {
     if (!recipientNumber || !callId) return false;
 
-    // High-priority call push: never throttled, payload carries ONLY { type, callId }
+    // High-priority call push: never throttled, payload carries call info
     const recipientRow = await this.db.getNumber(recipientNumber);
     if (!recipientRow || !recipientRow.fcm_token) {
       console.log(`[FCM Service] No FCM push token registered for recipient during call wake.`);
       return false;
     }
 
-    const result = await this.sender.sendWake(recipientRow.fcm_token, kind, { callId });
+    const result = await this.sender.sendWake(recipientRow.fcm_token, kind, {
+      callId,
+      ...extraData,
+    });
 
     if (result.shouldDeleteToken) {
       await this.db.updateFcmToken(recipientNumber, null);

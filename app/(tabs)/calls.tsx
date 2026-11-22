@@ -15,7 +15,6 @@ import { Avatar } from '../../src/components/Avatar';
 import { useTheme } from '../../src/theme';
 import { callsRepository } from '../../src/database/repositories/callsRepository';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
-import { SecureSession } from '../../src/services/storage/secureSession';
 import { callManager } from '../../src/services/calling/callManager';
 import { CallRecord } from '../../src/services/calling/types';
 import { Contact } from '../../src/types';
@@ -105,8 +104,8 @@ export default function CallsScreen() {
     });
   }, [calls, activeTab, searchQuery, findContact]);
 
-  const handleStartCall = async (phoneNumber: string) => {
-    await callManager.startCall(phoneNumber, 'voice');
+  const handleStartCall = async (phoneNumber: string, kind: 'voice' | 'video' = 'voice') => {
+    await callManager.startCall(phoneNumber, kind);
   };
 
   const formatCallDate = (isoStr: string) => {
@@ -138,7 +137,6 @@ export default function CallsScreen() {
   // Theme tokens
   const accentColor = isDark ? '#E58B6D' : '#D97757';
   const surfaceColor = isDark ? '#1A1B20' : '#FFFFFF';
-  const surfaceElevated = isDark ? '#22232A' : '#F0EEE9';
   const borderColor = isDark ? '#292A30' : '#E8E6E0';
   const missedRed = isDark ? '#F87171' : '#DC2626';
   const incomingGreen = isDark ? '#34D399' : '#059669';
@@ -247,8 +245,11 @@ export default function CallsScreen() {
           const durationStr = formatDuration(item.duration);
           const timeStr = formatCallDate(item.startedAt);
 
-          let typeLabel = isIncoming ? 'Incoming · Voice' : 'Outgoing · Voice';
-          if (isMissed) typeLabel = 'Missed voice call';
+          const isVideo = item.kind === 'video';
+          let typeLabel = isIncoming
+            ? (isVideo ? 'Incoming · Video' : 'Incoming · Voice')
+            : (isVideo ? 'Outgoing · Video' : 'Outgoing · Voice');
+          if (isMissed) typeLabel = isVideo ? 'Missed video call' : 'Missed voice call';
 
           return (
             <View style={styles.callRow}>
@@ -306,11 +307,11 @@ export default function CallsScreen() {
               {/* Right: Circular Call Back Button */}
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={() => handleStartCall(item.phoneNumber)}
+                onPress={() => handleStartCall(item.phoneNumber, isVideo ? 'video' : 'voice')}
                 style={[styles.callBackBtn, { backgroundColor: surfaceColor, borderColor }]}
                 accessibilityLabel={`Call back ${name}`}
               >
-                <Ionicons name="call" size={16} color={accentColor} />
+                <Ionicons name={isVideo ? 'videocam' : 'call'} size={16} color={accentColor} />
               </TouchableOpacity>
             </View>
           );

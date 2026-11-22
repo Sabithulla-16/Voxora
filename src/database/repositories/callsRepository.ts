@@ -78,6 +78,24 @@ class CallsRepository implements ICallsRepository {
     this.notify();
   }
 
+  public async getCallByCallId(callId: string): Promise<CallRecord | null> {
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<any>('SELECT * FROM calls WHERE callId = ? LIMIT 1', callId);
+    if (!row) return null;
+    return {
+      id: row.id,
+      callId: row.callId,
+      phoneNumber: row.phoneNumber,
+      direction: row.direction,
+      kind: row.kind,
+      startedAt: row.startedAt,
+      connectedAt: row.connectedAt,
+      endedAt: row.endedAt,
+      outcome: row.outcome,
+      duration: row.duration,
+    };
+  }
+
   public async updateCall(callId: string, updates: Partial<CallRecord>): Promise<void> {
     const db = await getDatabase();
     const setClauses: string[] = [];

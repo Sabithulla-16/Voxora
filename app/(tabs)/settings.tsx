@@ -289,22 +289,22 @@ export default function SettingsHomeScreen() {
             <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
 
             {/* Network & Calling */}
-            <View style={[styles.groupRow, { opacity: 0.75 }]}>
+            <TouchableOpacity
+              style={styles.groupRow}
+              onPress={() => router.push('/settings/calling')}
+              activeOpacity={0.7}
+            >
               <View style={styles.rowLeft}>
-                <Ionicons name="wifi-outline" size={20} color={colors.secondary} style={styles.rowIcon} />
+                <Ionicons name="call-outline" size={20} color={colors.accent} style={styles.rowIcon} />
                 <View style={styles.rowTextColumn}>
-                  <View style={styles.titleWithBadgeRow}>
-                    <Text style={[styles.rowTitle, { color: colors.text }]}>Network & Calling</Text>
-                    <View style={[styles.comingSoonBadge, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
-                      <Text style={[styles.comingSoonText, { color: colors.secondary }]}>Coming soon</Text>
-                    </View>
-                  </View>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>Network & Calling</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.secondary }]}>
-                    Configure calling and connection preferences.
+                    Configure calling, data usage, and connection preferences.
                   </Text>
                 </View>
               </View>
-            </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.secondary} />
+            </TouchableOpacity>
           </View>
         </View>
 

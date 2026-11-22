@@ -6,33 +6,47 @@ import {
   MediaStream,
 } from 'react-native-webrtc';
 import { setAudioModeAsync } from 'expo-audio';
+import { settingsRepository } from '../../database/repositories/settingsRepository';
 import {
   IWebRTCClient,
   IceServerConfig,
   WebRTCCallbacks,
   CallQualityStats,
+  CallKind,
 } from './types';
 
 export class WebRTCClient implements IWebRTCClient {
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
+  private remoteStream: MediaStream | null = null;
   private callbacks: WebRTCCallbacks | null = null;
   private queuedCandidates: any[] = [];
   private remoteDescriptionSet = false;
   private isClosed = false;
+  private isFrontCamera = true;
+  private currentKind: CallKind = 'voice';
 
   async initConnection(
     iceServers: IceServerConfig[],
-    callbacks: WebRTCCallbacks
+    callbacks: WebRTCCallbacks,
+    kind: CallKind = 'voice',
+    isLocalCameraOff = false
   ): Promise<void> {
-    this.close();
+    await this.close();
     this.isClosed = false;
     this.callbacks = callbacks;
     this.queuedCandidates = [];
     this.remoteDescriptionSet = false;
+    this.currentKind = kind;
+    this.isFrontCamera = true;
+    this.remoteStream = new MediaStream();
+
+    const callingSettings = await settingsRepository.getCallingSettings().catch(() => null);
+    const alwaysRelay = callingSettings?.alwaysRelayCalls;
+    const useLessData = callingSettings?.useLessDataForCalls;
 
     // Standard WebRTC configuration
-    const configuration = {
+    const configuration: any = {
       iceServers: iceServers.map((s) => ({
         urls: s.urls,
         username: s.username,
@@ -42,22 +56,56 @@ export class WebRTCClient implements IWebRTCClient {
       bundlePolicy: 'max-bundle' as const,
     };
 
+    if (alwaysRelay) {
+      configuration.iceTransportPolicy = 'relay';
+    }
+
     this.pc = new RTCPeerConnection(configuration);
 
-    // 1. Acquire local microphone stream
+    // 1. Acquire media stream (audio + optional video)
     try {
-      this.localStream = await mediaDevices.getUserMedia({
-        audio: true,
-        video: false,
-      });
+      if (kind === 'video') {
+        const videoConstraints = useLessData
+          ? {
+              facingMode: 'user',
+              width: { ideal: 480 },
+              height: { ideal: 360 },
+              frameRate: { ideal: 18, max: 18 },
+            }
+          : {
+              facingMode: 'user',
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              frameRate: { ideal: 24, max: 24 },
+            };
 
-      // Add local audio tracks to peer connection
-      const tracks = this.localStream.getAudioTracks();
+        this.localStream = await mediaDevices.getUserMedia({
+          audio: true,
+          video: videoConstraints,
+        });
+
+        if (isLocalCameraOff) {
+          this.setVideoEnabled(false);
+        }
+      } else {
+        this.localStream = await mediaDevices.getUserMedia({
+          audio: true,
+          video: false,
+        });
+      }
+
+      // Add local tracks to peer connection
+      const tracks = this.localStream.getTracks();
       for (const track of tracks) {
         this.pc.addTrack(track, this.localStream);
       }
+
+      // Cap video bitrate
+      if (kind === 'video') {
+        this.applyVideoBitrateCap();
+      }
     } catch (err) {
-      console.error('[WebRTCClient] Failed to get user audio media:', err);
+      console.error('[WebRTCClient] Failed to get user media:', err);
       throw err;
     }
 
@@ -65,7 +113,6 @@ export class WebRTCClient implements IWebRTCClient {
     this.pc.onicecandidate = (event: any) => {
       if (this.isClosed) return;
       if (event.candidate && this.callbacks?.onLocalCandidate) {
-        // Redact any candidate logging
         this.callbacks.onLocalCandidate(event.candidate.toJSON());
       }
     };
@@ -88,36 +135,84 @@ export class WebRTCClient implements IWebRTCClient {
       }
     };
 
-    // 5. Remote track received
+    // 5. Remote track / stream received
     this.pc.ontrack = (event: any) => {
       if (this.isClosed) return;
+
+      if (event.streams && event.streams[0]) {
+        this.remoteStream = event.streams[0];
+      } else if (event.track) {
+        if (!this.remoteStream) {
+          this.remoteStream = new MediaStream();
+        }
+        this.remoteStream.addTrack(event.track);
+      }
+
+      if (this.callbacks?.onRemoteStream && this.remoteStream) {
+        this.callbacks.onRemoteStream(this.remoteStream);
+      }
       if (event.track && this.callbacks?.onRemoteTrack) {
         this.callbacks.onRemoteTrack(event.track);
       }
     };
 
-    // Initialize audio mode to earpiece by default with exclusive focus
+    // 6. Initialize Audio Route
+    // Video calls default to Speakerphone (loudspeaker ON)
+    // Voice calls default to Earpiece (loudspeaker OFF)
+    const isVideoCall = kind === 'video';
     try {
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
         interruptionMode: 'doNotMix',
-        shouldRouteThroughEarpiece: true,
+        shouldRouteThroughEarpiece: !isVideoCall,
       });
     } catch (e) {
       console.warn('[WebRTCClient] Initial audio mode setting failed:', e);
     }
   }
 
-  async createOffer(): Promise<any> {
+  private hasVideoTrack(): boolean {
+    if (!this.localStream) return false;
+    return this.localStream.getVideoTracks().length > 0;
+  }
+
+  private async applyVideoBitrateCap() {
+    if (!this.pc) return;
+    try {
+      const callingSettings = await settingsRepository.getCallingSettings().catch(() => null);
+      const maxBitrate = callingSettings?.useLessDataForCalls ? 350000 : 700000;
+      const maxFramerate = callingSettings?.useLessDataForCalls ? 18 : 24;
+
+      const senders = this.pc.getSenders();
+      for (const sender of senders) {
+        if (sender.track?.kind === 'video' && typeof sender.getParameters === 'function') {
+          const params = sender.getParameters();
+          if (params && params.encodings && params.encodings.length > 0) {
+            params.encodings[0].maxBitrate = maxBitrate;
+            params.encodings[0].maxFramerate = maxFramerate;
+            if (typeof sender.setParameters === 'function') {
+              await sender.setParameters(params);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[WebRTCClient] Failed to apply video bitrate cap:', e);
+    }
+  }
+
+  async createOffer(options?: { restartIce?: boolean }): Promise<any> {
     if (!this.pc) throw new Error('PeerConnection not initialized');
 
     const offer = await this.pc.createOffer({
+      iceRestart: !!options?.restartIce,
       offerToReceiveAudio: true,
-      offerToReceiveVideo: false,
+      offerToReceiveVideo: this.currentKind === 'video' || this.hasVideoTrack(),
     });
 
     await this.pc.setLocalDescription(offer);
+    await this.applyVideoBitrateCap();
     return offer;
   }
 
@@ -134,6 +229,7 @@ export class WebRTCClient implements IWebRTCClient {
 
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
+    await this.applyVideoBitrateCap();
     return answer;
   }
 
@@ -146,6 +242,7 @@ export class WebRTCClient implements IWebRTCClient {
     await this.pc.setRemoteDescription(new RTCSessionDescription(answer));
     this.remoteDescriptionSet = true;
     await this.drainQueuedCandidates();
+    await this.applyVideoBitrateCap();
   }
 
   async addIceCandidate(candidateInit: any): Promise<void> {
@@ -179,16 +276,7 @@ export class WebRTCClient implements IWebRTCClient {
   }
 
   async restartIce(): Promise<any> {
-    if (!this.pc) throw new Error('PeerConnection not initialized');
-
-    const offer = await this.pc.createOffer({
-      iceRestart: true,
-      offerToReceiveAudio: true,
-      offerToReceiveVideo: false,
-    });
-
-    await this.pc.setLocalDescription(offer);
-    return offer;
+    return this.createOffer({ restartIce: true });
   }
 
   setAudioEnabled(enabled: boolean): void {
@@ -197,6 +285,29 @@ export class WebRTCClient implements IWebRTCClient {
     for (const track of tracks) {
       track.enabled = enabled;
     }
+  }
+
+  setVideoEnabled(enabled: boolean): void {
+    if (!this.localStream) return;
+    const tracks = this.localStream.getVideoTracks();
+    for (const track of tracks) {
+      track.enabled = enabled;
+    }
+  }
+
+  switchCamera(): void {
+    if (!this.localStream) return;
+    const tracks = this.localStream.getVideoTracks();
+    for (const track of tracks) {
+      if (typeof (track as any)._switchCamera === 'function') {
+        (track as any)._switchCamera();
+      }
+    }
+    this.isFrontCamera = !this.isFrontCamera;
+  }
+
+  isCameraFacingUser(): boolean {
+    return this.isFrontCamera;
   }
 
   async setSpeakerphoneOn(on: boolean): Promise<void> {
@@ -209,6 +320,65 @@ export class WebRTCClient implements IWebRTCClient {
       });
     } catch (e) {
       console.warn('[WebRTCClient] Toggle speakerphone error:', e);
+    }
+  }
+
+  getLocalStream(): MediaStream | null {
+    return this.localStream;
+  }
+
+  getRemoteStream(): MediaStream | null {
+    return this.remoteStream;
+  }
+
+  async addVideoTrack(): Promise<void> {
+    if (!this.pc) return;
+    try {
+      const videoStream = await mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 24, max: 24 },
+        },
+      });
+
+      const videoTrack = videoStream.getVideoTracks()[0];
+      if (videoTrack) {
+        if (this.localStream) {
+          this.localStream.addTrack(videoTrack);
+        } else {
+          this.localStream = videoStream;
+        }
+        this.pc.addTrack(videoTrack, this.localStream);
+        this.currentKind = 'video';
+        this.isFrontCamera = true;
+        await this.applyVideoBitrateCap();
+      }
+    } catch (e) {
+      console.error('[WebRTCClient] addVideoTrack error:', e);
+      throw e;
+    }
+  }
+
+  async removeVideoTrack(): Promise<void> {
+    if (!this.localStream) return;
+    try {
+      const videoTracks = this.localStream.getVideoTracks();
+      for (const track of videoTracks) {
+        track.stop();
+        this.localStream.removeTrack(track);
+        if (this.pc) {
+          const senders = this.pc.getSenders();
+          const sender = senders.find((s) => s.track === track);
+          if (sender) {
+            this.pc.removeTrack(sender);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[WebRTCClient] removeVideoTrack error:', e);
     }
   }
 
@@ -252,13 +422,13 @@ export class WebRTCClient implements IWebRTCClient {
           bytesSent = report.bytesSent || bytesSent;
         }
 
-        if (report.type === 'inbound-rtp' && report.kind === 'audio') {
-          packetsLost = report.packetsLost || packetsLost;
-          bytesReceived = report.bytesReceived || bytesReceived;
+        if (report.type === 'inbound-rtp') {
+          packetsLost += report.packetsLost || 0;
+          bytesReceived += report.bytesReceived || 0;
         }
 
-        if (report.type === 'outbound-rtp' && report.kind === 'audio') {
-          bytesSent = report.bytesSent || bytesSent;
+        if (report.type === 'outbound-rtp') {
+          bytesSent += report.bytesSent || 0;
         }
       }
 
@@ -306,13 +476,17 @@ export class WebRTCClient implements IWebRTCClient {
         const tracks = this.localStream.getTracks();
         for (const track of tracks) {
           track.stop();
-          track.release();
+          if (typeof (track as any).release === 'function') {
+            (track as any).release();
+          }
         }
       } catch {
         // Ignore track stopping error
       }
       this.localStream = null;
     }
+
+    this.remoteStream = null;
 
     // 3. Close peer connection
     if (this.pc) {

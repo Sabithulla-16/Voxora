@@ -135,8 +135,11 @@ export default function ContactProfileScreen() {
   }, [rawNumber, formattedNumber]);
 
   const handleVideoCallPress = useCallback(() => {
-    showToast("Calling isn't available yet");
-  }, [showToast]);
+    const num = rawNumber || formattedNumber;
+    if (num) {
+      callManager.startCall(num, 'video');
+    }
+  }, [rawNumber, formattedNumber]);
 
   // Share Contact Card
   const handleShareContact = useCallback(async () => {

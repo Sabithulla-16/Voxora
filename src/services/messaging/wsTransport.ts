@@ -559,56 +559,65 @@ class WsTransport implements IMessageTransport {
       const { contactsRepository } = await import('../../database/repositories/contactsRepository');
       const { callsRepository } = await import('../../database/repositories/callsRepository');
       const contact = await contactsRepository.getContactByNumber(from);
-      const contactName = contact?.name;
+      const contactName = contact?.name || payload.callerName || from;
+      const callKind: 'voice' | 'video' = payload.kind === 'video' ? 'video' : 'voice';
 
-      // 1. Record call in callsRepository
-      await callsRepository.addCall({
-        id: callId,
-        callId,
-        phoneNumber: from,
-        direction: 'incoming',
-        kind: 'voice',
-        startedAt: timestamp,
-        endedAt: timestamp,
-        outcome,
-        duration: 0,
-      });
+      // 1. Record call in callsRepository if not already saved
+      const existingCall = await callsRepository.getCallByCallId(callId);
+      if (!existingCall) {
+        await callsRepository.addCall({
+          id: callId,
+          callId,
+          phoneNumber: from,
+          direction: 'incoming',
+          kind: callKind,
+          startedAt: timestamp,
+          endedAt: timestamp,
+          outcome: outcome === 'cancelled' ? 'missed' : outcome,
+          duration: 0,
+        });
+      }
 
-      // 2. Insert inline message in messagesRepository
+      // 2. Insert inline message in messagesRepository (avoid duplicates via deterministic ID)
       const conversationId = getConversationId(from);
-      const body = outcome === 'missed' ? 'Missed voice call' : 'Call ended';
-      await messagesRepository.addMessage({
-        id: callId,
-        conversationId,
-        senderNumber: from,
-        type: 'call',
-        body,
-        createdAt: timestamp,
-        status: 'delivered',
-      });
+      const isMissed = outcome === 'missed' || outcome === 'cancelled';
+      const body = isMissed ? `Missed ${callKind} call` : 'Call ended';
+      const msgId = `call_msg_${callId}`;
+      const existingMsg = await messagesRepository.getMessageById(msgId);
+      if (!existingMsg) {
+        await messagesRepository.addMessage({
+          id: msgId,
+          conversationId,
+          senderNumber: from,
+          type: 'call',
+          body,
+          createdAt: timestamp,
+          status: 'delivered',
+        });
 
-      await conversationsRepository.updateLastMessage({
-        conversationId,
-        phoneNumber: from,
-        name: contactName,
-        message: body,
-        status: 'delivered',
-      });
+        await conversationsRepository.updateLastMessage({
+          conversationId,
+          phoneNumber: from,
+          name: contactName,
+          message: body,
+          status: 'delivered',
+        });
+      }
 
       // 3. Show local notification for missed call if outcome is missed
-      if (outcome === 'missed') {
+      if (isMissed) {
         const notifee = (await import('react-native-notify-kit')).default;
         await notifee.displayNotification({
           id: `missed_${callId}`,
-          title: 'Missed Call',
-          body: `Missed voice call from ${contactName || from}`,
+          title: `Missed ${callKind === 'video' ? 'Video' : 'Voice'} Call`,
+          body: `Missed ${callKind} call from ${contactName}`,
           android: {
             channelId: 'calls',
-            smallIcon: 'ic_notification',
+            smallIcon: 'ic_launcher',
             pressAction: { id: 'default' },
             actions: [
               {
-                title: 'Call back',
+                title: 'Call Back',
                 pressAction: { id: 'call_back' },
               },
             ],
@@ -616,6 +625,7 @@ class WsTransport implements IMessageTransport {
           data: {
             phoneNumber: from,
             type: 'missed_call',
+            kind: callKind,
           },
         });
       }

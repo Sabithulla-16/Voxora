@@ -239,10 +239,10 @@ const MessageBubble = memo<MessageBubbleProps>(
                   ]}
                 >
                   <Ionicons
-                    name="call"
+                    name={item.body.toLowerCase().includes('video') ? 'videocam' : 'call'}
                     size={16}
                     color="#FFFFFF"
-                    style={item.body.includes('Missed') || item.body.includes('Unanswered') ? { transform: [{ rotate: '135deg' }] } : undefined}
+                    style={!item.body.toLowerCase().includes('video') && (item.body.includes('Missed') || item.body.includes('Unanswered')) ? { transform: [{ rotate: '135deg' }] } : undefined}
                   />
                 </View>
 
@@ -285,7 +285,7 @@ const MessageBubble = memo<MessageBubbleProps>(
                   ]}
                 >
                   <Ionicons
-                    name="call"
+                    name={item.body.toLowerCase().includes('video') ? 'videocam' : 'call'}
                     size={13}
                     color={item.body.includes('Missed') || item.body.includes('Unanswered') ? '#FFFFFF' : colors.accent}
                     style={{ marginRight: 4 }}
@@ -1365,8 +1365,10 @@ export default function IndividualChatScreen() {
   }, [contactNumber]);
 
   const handleVideoCall = useCallback(() => {
-    showToast("Calling isn't available yet");
-  }, [showToast]);
+    if (contactNumber) {
+      callManager.startCall(contactNumber, 'video');
+    }
+  }, [contactNumber]);
 
   // Retry sending a failed message
   const handleRetry = useCallback(
@@ -1941,7 +1943,7 @@ export default function IndividualChatScreen() {
           isHighlighted={isHighlighted}
           onLongPress={handleLongPressMessage}
           onRetry={handleRetry}
-          onCallBack={handleVoiceCall}
+          onCallBack={() => item.body.toLowerCase().includes('video') ? handleVideoCall() : handleVoiceCall()}
           colors={colors}
           isDark={isDark}
           readReceiptsEnabled={readReceiptsEnabled}

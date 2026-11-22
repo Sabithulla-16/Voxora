@@ -284,6 +284,14 @@ class NotificationService {
       return;
     }
 
+    const notifType = notification?.data?.type;
+    if (notifType === 'incoming_call' && this.navigationRouter) {
+      try {
+        this.navigationRouter.push('/calls/incoming');
+      } catch {}
+      return;
+    }
+
     const phoneNumber = notification?.data?.phoneNumber;
 
     if (phoneNumber && this.navigationRouter) {
@@ -967,11 +975,42 @@ class NotificationService {
     // Handle high-priority incoming call wake push while app is closed/backgrounded
     if (payload?.type === 'incoming_call') {
       const callId = payload.callId;
+      const callerNumber = payload.from || payload.callerNumber || '';
+      const isVideo = payload.kind === 'video';
+
+      let callerName: string | undefined;
+      if (callerNumber) {
+        try {
+          const { contactsRepository } = await import('../../database/repositories/contactsRepository');
+          const contact = await contactsRepository.getContactByNumber(callerNumber);
+          if (contact?.name) {
+            callerName = contact.name;
+          }
+        } catch {}
+
+        if (!callerName && payload.callerName && payload.callerName !== callerNumber) {
+          callerName = payload.callerName;
+        }
+
+        if (!callerName) {
+          try {
+            const { NumbersApi } = await import('../api/numbers');
+            const lookup = await NumbersApi.lookupNumber(callerNumber);
+            if (lookup?.profile?.displayName) {
+              callerName = lookup.profile.displayName;
+            }
+          } catch {}
+        }
+      }
+
+      const displayTitle = callerName || callerNumber || (isVideo ? 'Incoming Video Call' : 'Incoming Voice Call');
+      const displayBody = isVideo ? 'Incoming video call' : 'Incoming voice call';
+
       try {
         await notifee.displayNotification({
           id: `call_${callId}`,
-          title: 'Incoming Voice Call',
-          body: 'Incoming voice call on Voxora',
+          title: displayTitle,
+          body: displayBody,
           android: {
             channelId: 'calls',
             category: AndroidCategory.CALL,
@@ -990,14 +1029,16 @@ class NotificationService {
                 pressAction: { id: 'decline_call' },
               },
               {
-                title: 'Accept',
+                title: isVideo ? 'Accept Video' : 'Accept',
                 pressAction: { id: 'accept_call', launchActivity: 'default' },
               },
             ],
           },
           data: {
             callId,
+            phoneNumber: callerNumber,
             type: 'incoming_call',
+            kind: isVideo ? 'video' : 'voice',
           },
         });
       } catch (err) {

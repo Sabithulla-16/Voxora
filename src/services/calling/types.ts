@@ -26,18 +26,31 @@ export interface WebRTCCallbacks {
   onLocalCandidate: (candidate: any) => void;
   onIceConnectionStateChange: (state: string) => void;
   onConnectionStateChange: (state: string) => void;
+  onRemoteStream?: (stream: any) => void;
   onRemoteTrack?: (track: any) => void;
 }
 
 export interface IWebRTCClient {
-  initConnection(iceServers: IceServerConfig[], callbacks: WebRTCCallbacks): Promise<void>;
-  createOffer(): Promise<any>;
+  initConnection(
+    iceServers: IceServerConfig[],
+    callbacks: WebRTCCallbacks,
+    kind?: CallKind,
+    isLocalCameraOff?: boolean
+  ): Promise<void>;
+  createOffer(options?: { restartIce?: boolean }): Promise<any>;
   handleOffer(offer: any): Promise<any>;
   handleAnswer(answer: any): Promise<void>;
   addIceCandidate(candidate: any): Promise<void>;
   restartIce(): Promise<any>;
   setAudioEnabled(enabled: boolean): void;
+  setVideoEnabled(enabled: boolean): void;
+  switchCamera(): void;
+  isCameraFacingUser(): boolean;
   setSpeakerphoneOn(on: boolean): Promise<void>;
+  getLocalStream(): any;
+  getRemoteStream(): any;
+  addVideoTrack(): Promise<void>;
+  removeVideoTrack(): Promise<void>;
   getStats(): Promise<CallQualityStats>;
   close(): Promise<void>;
 }
@@ -58,6 +71,10 @@ export interface ActiveCallInfo {
   isMuted: boolean;
   isSpeakerOn: boolean;
   isBluetoothOn: boolean;
+  isLocalCameraOff?: boolean;
+  isRemoteCameraOff?: boolean;
+  isFrontCamera?: boolean;
+  upgradePending?: boolean;
   qualityWarning?: string | null;
   limitedConnectivity?: boolean;
 }

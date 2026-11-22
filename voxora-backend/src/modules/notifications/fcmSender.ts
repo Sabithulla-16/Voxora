@@ -90,8 +90,8 @@ export class FCMSender implements IFCMSender {
         type: kind,
       };
 
-      if (extraData?.callId) {
-        data.callId = extraData.callId;
+      if (extraData) {
+        Object.assign(data, extraData);
       }
 
       const message: Message = {

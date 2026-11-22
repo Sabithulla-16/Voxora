@@ -1,9 +1,10 @@
-import { Platform, PermissionsAndroid, Alert } from 'react-native';
+import { Platform, PermissionsAndroid, Alert, Linking, AppState, AppStateStatus } from 'react-native';
 import notifee, {
   AndroidForegroundServiceType,
 } from 'react-native-notify-kit';
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { apiClient } from '../api/client';
 import { SecureSession } from '../storage/secureSession';
 import { blockedRepository } from '../../database/repositories/blockedRepository';
@@ -39,12 +40,15 @@ class CallManager {
   private lastBytesReceived = 0;
   private lastMediaPacketTime = Date.now();
   private pendingLocalCandidates: any[] = [];
+  private wasCameraOnBeforeBackground = false;
+  private terminatedCallIds = new Set<string>();
 
   public devAutoAccept = false;
 
   constructor() {
     this.setupSignalingListeners();
     this.setupForegroundServiceHandler();
+    this.setupAppStateListener();
   }
 
   private setupForegroundServiceHandler() {
@@ -61,6 +65,37 @@ class CallManager {
     }
   }
 
+  private setupAppStateListener() {
+    AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      if (!this.activeCall || this.activeCall.state === 'ended') return;
+      if (this.activeCall.kind !== 'video') return;
+
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        if (!this.activeCall.isLocalCameraOff) {
+          this.wasCameraOnBeforeBackground = true;
+          webrtcClient.setVideoEnabled(false);
+          this.activeCall.isLocalCameraOff = true;
+          this.notify();
+          signalingClient.sendState(this.activeCall.callId, {
+            type: 'camera_toggle',
+            isCameraOff: true,
+          });
+        }
+      } else if (nextAppState === 'active') {
+        if (this.wasCameraOnBeforeBackground) {
+          this.wasCameraOnBeforeBackground = false;
+          webrtcClient.setVideoEnabled(true);
+          this.activeCall.isLocalCameraOff = false;
+          this.notify();
+          signalingClient.sendState(this.activeCall.callId, {
+            type: 'camera_toggle',
+            isCameraOff: false,
+          });
+        }
+      }
+    });
+  }
+
   private setupSignalingListeners() {
     signalingClient.setHandler({
       onIncoming: (event) => this.handleIncomingInvite(event),
@@ -71,6 +106,7 @@ class CallManager {
       onEnded: (event) => this.handleRemoteEnded(event),
       onSignal: (event) => this.handleIncomingSignal(event),
       onFailed: (event) => this.handleRemoteFailed(event),
+      onState: (event) => this.handleRemoteState(event),
     });
   }
 
@@ -132,7 +168,32 @@ class CallManager {
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
           {
             title: 'Microphone Permission',
-            message: 'Voxora needs access to your microphone for voice calling.',
+            message: 'Voxora needs access to your microphone for calls.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Deny',
+          }
+        );
+        return result === PermissionsAndroid.RESULTS.GRANTED;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public async ensureCameraPermission(): Promise<boolean> {
+    if (Platform.OS === 'android') {
+      try {
+        const granted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.CAMERA
+        );
+        if (granted) return true;
+
+        const result = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+          {
+            title: 'Camera Permission',
+            message: 'Voxora needs access to your camera for video calls.',
             buttonPositive: 'Allow',
             buttonNegative: 'Deny',
           }
@@ -155,7 +216,7 @@ class CallManager {
   }
 
   /**
-   * Starts an outgoing voice call to remoteNumber.
+   * Starts an outgoing call (voice or video) to remoteNumber.
    */
   public async startCall(remoteNumber: string, kind: CallKind = 'voice'): Promise<boolean> {
     if (this.activeCall && this.activeCall.state !== 'ended') {
@@ -168,15 +229,43 @@ class CallManager {
     if (!hasMic) {
       Alert.alert(
         'Permission Required',
-        'Microphone permission is required to make voice calls.'
+        'Microphone permission is required to make calls.'
       );
       return false;
     }
 
-    // 2. Stop conflicting audio sessions
+    // 2. Camera permission check for video call
+    let isLocalCameraOff = false;
+    if (kind === 'video') {
+      const hasCam = await this.ensureCameraPermission();
+      if (!hasCam) {
+        Alert.alert(
+          'Camera Permission Denied',
+          'Voxora needs camera access for video calls. Would you like to call with voice only?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Call with Voice Only',
+              onPress: () => {
+                this.startCall(remoteNumber, 'voice');
+              },
+            },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                Linking.openSettings();
+              },
+            },
+          ]
+        );
+        return false;
+      }
+    }
+
+    // 3. Stop conflicting audio sessions
     await this.stopAudioPlaybackAndRecording();
 
-    // 3. Check if contact is blocked
+    // 4. Check if contact is blocked
     const isBlocked = await blockedRepository.isBlocked(remoteNumber);
     const callId = Crypto.randomUUID();
 
@@ -207,18 +296,26 @@ class CallManager {
       remoteAvatarValue,
       direction: 'outgoing',
       kind,
-      state: 'connecting', // Shows "Calling..." initially until callee receives and sends call.ringing!
+      state: 'connecting',
       startedAt: new Date().toISOString(),
       durationSeconds: 0,
       isMuted: false,
-      isSpeakerOn: false,
+      isSpeakerOn: kind === 'video', // Loudspeaker default for video
       isBluetoothOn: false,
+      isLocalCameraOff,
+      isRemoteCameraOff: false,
+      isFrontCamera: true,
       limitedConnectivity: iceResp.limitedConnectivity,
     };
     this.notify();
 
-    // Navigate to active call UI
-    router.push('/calls/active');
+    // Keep screen awake for video calls
+    if (kind === 'video') {
+      activateKeepAwakeAsync('active_video_call').catch(() => {});
+      router.push('/calls/video');
+    } else {
+      router.push('/calls/active');
+    }
 
     // If blocked locally, simulate ring then missed timeout silently
     if (isBlocked) {
@@ -237,18 +334,26 @@ class CallManager {
     }, RING_TIMEOUT_MS);
 
     // Initialize WebRTC client
-    await webrtcClient.initConnection(iceResp.iceServers, {
-      onLocalCandidate: (candidate) => {
-        if (!this.activeCall || this.activeCall.callId !== callId || this.activeCall.state === 'ended') return;
-        if (this.activeCall.state !== 'connecting' && this.activeCall.state !== 'connected') {
-          this.pendingLocalCandidates.push(candidate);
-          return;
-        }
-        signalingClient.sendSignal(callId, 'candidate', candidate);
+    await webrtcClient.initConnection(
+      iceResp.iceServers,
+      {
+        onLocalCandidate: (candidate) => {
+          if (!this.activeCall || this.activeCall.callId !== callId || this.activeCall.state === 'ended') return;
+          if (this.activeCall.state !== 'connecting' && this.activeCall.state !== 'connected') {
+            this.pendingLocalCandidates.push(candidate);
+            return;
+          }
+          signalingClient.sendSignal(callId, 'candidate', candidate);
+        },
+        onIceConnectionStateChange: (state) => this.handleIceStateChange(state),
+        onConnectionStateChange: (state) => this.handleConnectionStateChange(state),
+        onRemoteStream: () => {
+          this.notify();
+        },
       },
-      onIceConnectionStateChange: (state) => this.handleIceStateChange(state),
-      onConnectionStateChange: (state) => this.handleConnectionStateChange(state),
-    });
+      kind,
+      isLocalCameraOff
+    );
 
     return true;
   }
@@ -287,7 +392,7 @@ class CallManager {
     // 2. Already in an active call -> decline as busy and record missed call
     if (this.activeCall && this.activeCall.state !== 'ended') {
       signalingClient.sendDecline(event.callId);
-      await this.saveCallRecord(event.callId, event.from, 'incoming', 'voice', 'busy', 0);
+      await this.saveCallRecord(event.callId, event.from, 'incoming', event.kind || 'voice', 'busy', 0);
       return;
     }
 
@@ -315,6 +420,25 @@ class CallManager {
       }
     } catch {}
 
+    // If caller is not in local contacts, resolve what they saved while creating account
+    if (!remoteName || remoteName === event.from) {
+      if ((event as any).callerName && (event as any).callerName !== event.from) {
+        remoteName = (event as any).callerName;
+      } else {
+        try {
+          const { NumbersApi } = await import('../api/numbers');
+          const lookup = await NumbersApi.lookupNumber(event.from);
+          if (lookup?.profile?.displayName) {
+            remoteName = lookup.profile.displayName;
+            if (!remoteAvatar && lookup.profile.avatar) {
+              remoteAvatarKind = lookup.profile.avatar.kind;
+              remoteAvatarValue = lookup.profile.avatar.value;
+            }
+          }
+        } catch {}
+      }
+    }
+
     this.activeCall = {
       callId: event.callId,
       remoteNumber: event.from,
@@ -323,13 +447,16 @@ class CallManager {
       remoteAvatarKind,
       remoteAvatarValue,
       direction: 'incoming',
-      kind: event.kind,
+      kind: event.kind || 'voice',
       state: 'incoming_ringing',
       startedAt: event.createdAt || new Date().toISOString(),
       durationSeconds: 0,
       isMuted: false,
-      isSpeakerOn: false,
+      isSpeakerOn: event.kind === 'video',
       isBluetoothOn: false,
+      isLocalCameraOff: false,
+      isRemoteCameraOff: false,
+      isFrontCamera: true,
     };
     this.notify();
 
@@ -341,8 +468,51 @@ class CallManager {
     // Show incoming call screen
     router.push('/calls/incoming');
 
+    // If app is not active (in background), also display high-priority heads-up notification with caller name
+    if (AppState.currentState !== 'active') {
+      try {
+        const notifee = (await import('react-native-notify-kit')).default;
+        const { AndroidCategory, AndroidImportance } = await import('react-native-notify-kit');
+        const isVideo = event.kind === 'video';
+        await notifee.displayNotification({
+          id: `call_${event.callId}`,
+          title: remoteName || event.from,
+          body: isVideo ? 'Incoming video call' : 'Incoming voice call',
+          android: {
+            channelId: 'calls',
+            category: AndroidCategory.CALL,
+            importance: AndroidImportance.HIGH,
+            fullScreenAction: {
+              id: 'full_screen_call',
+              launchActivity: 'default',
+            },
+            pressAction: {
+              id: 'default',
+              launchActivity: 'default',
+            },
+            actions: [
+              {
+                title: 'Decline',
+                pressAction: { id: 'decline_call' },
+              },
+              {
+                title: isVideo ? 'Accept Video' : 'Accept',
+                pressAction: { id: 'accept_call', launchActivity: 'default' },
+              },
+            ],
+          },
+          data: {
+            callId: event.callId,
+            phoneNumber: event.from,
+            type: 'incoming_call',
+            kind: event.kind || 'voice',
+          },
+        });
+      } catch {}
+    }
+
     if (this.devAutoAccept) {
-      console.log('[Milestone1-Evidence] Dev auto-accepting incoming call from:', event.from);
+      console.log('[AutoAccept] Auto-accepting incoming call from:', event.from);
       setTimeout(() => {
         this.acceptCall();
       }, 700);
@@ -352,29 +522,62 @@ class CallManager {
   /**
    * Callee accepts the incoming call.
    */
-  public async acceptCall(): Promise<void> {
+  public async acceptCall(options?: { answerWithVoiceOnly?: boolean }): Promise<void> {
     if (!this.activeCall || this.activeCall.state !== 'incoming_ringing') {
       return;
     }
 
     const callId = this.activeCall.callId;
-    this.clearRingTimer();
+    const isVideo = this.activeCall.kind === 'video';
+    const answerVoiceOnly = !!options?.answerWithVoiceOnly;
 
-    // Permission check
+    this.clearRingTimer();
+    try { await notifee.cancelNotification(`call_${callId}`); } catch {}
+
+    // Microphone permission check
     const hasMic = await this.ensureMicrophonePermission();
-    if (!this.activeCall || this.activeCall.callId !== callId) {
-      return;
-    }
+    if (!this.activeCall || this.activeCall.callId !== callId) return;
     if (!hasMic) {
       this.declineCall();
       return;
     }
 
+    // Camera permission check if video call and not answering voice-only
+    let localCamOff = false;
+    if (isVideo) {
+      if (answerVoiceOnly) {
+        localCamOff = true;
+      } else {
+        const hasCam = await this.ensureCameraPermission();
+        if (!this.activeCall || this.activeCall.callId !== callId) return;
+        if (!hasCam) {
+          Alert.alert(
+            'Camera Permission Denied',
+            'Voxora could not access your camera. Would you like to answer with voice only?',
+            [
+              { text: 'Decline', style: 'cancel', onPress: () => this.declineCall() },
+              {
+                text: 'Answer Voice Only',
+                onPress: () => this.acceptCall({ answerWithVoiceOnly: true }),
+              },
+            ]
+          );
+          return;
+        }
+      }
+    }
+
     this.activeCall.state = 'connecting';
+    this.activeCall.isLocalCameraOff = localCamOff;
     this.notify();
 
-    // Navigate to active call screen
-    router.replace('/calls/active');
+    // Navigate to appropriate screen
+    if (isVideo) {
+      activateKeepAwakeAsync('active_video_call').catch(() => {});
+      router.replace('/calls/video');
+    } else {
+      router.replace('/calls/active');
+    }
 
     // Fetch ICE servers
     const iceResp = await this.getCachedOrFallbackIceServers();
@@ -383,18 +586,26 @@ class CallManager {
     }
     this.activeCall.limitedConnectivity = iceResp.limitedConnectivity;
 
-    await webrtcClient.initConnection(iceResp.iceServers, {
-      onLocalCandidate: (candidate) => {
-        if (!this.activeCall || this.activeCall.callId !== callId || this.activeCall.state === 'ended') return;
-        if (this.activeCall.state !== 'connecting' && this.activeCall.state !== 'connected') {
-          this.pendingLocalCandidates.push(candidate);
-          return;
-        }
-        signalingClient.sendSignal(callId, 'candidate', candidate);
+    await webrtcClient.initConnection(
+      iceResp.iceServers,
+      {
+        onLocalCandidate: (candidate) => {
+          if (!this.activeCall || this.activeCall.callId !== callId || this.activeCall.state === 'ended') return;
+          if (this.activeCall.state !== 'connecting' && this.activeCall.state !== 'connected') {
+            this.pendingLocalCandidates.push(candidate);
+            return;
+          }
+          signalingClient.sendSignal(callId, 'candidate', candidate);
+        },
+        onIceConnectionStateChange: (state) => this.handleIceStateChange(state),
+        onConnectionStateChange: (state) => this.handleConnectionStateChange(state),
+        onRemoteStream: () => {
+          this.notify();
+        },
       },
-      onIceConnectionStateChange: (state) => this.handleIceStateChange(state),
-      onConnectionStateChange: (state) => this.handleConnectionStateChange(state),
-    });
+      this.activeCall.kind,
+      localCamOff
+    );
 
     // Notify backend and caller
     signalingClient.sendAccept(callId);
@@ -457,17 +668,16 @@ class CallManager {
   private async handleRemoteAccepted(event: { callId: string }) {
     if (!this.activeCall || this.activeCall.callId !== event.callId) return;
 
-    // ONLY the caller creates the initial offer! Callee waits for the offer and answers.
     if (this.activeCall.direction !== 'outgoing') {
       return;
     }
 
-    // Guard against duplicate call.accepted events
     if (this.activeCall.state !== 'outgoing_ringing') {
       return;
     }
 
     this.clearRingTimer();
+    try { await notifee.cancelNotification(`call_${this.activeCall.callId}`); } catch {}
     this.activeCall.state = 'connecting';
     this.notify();
 
@@ -481,7 +691,6 @@ class CallManager {
       this.terminateCall('failed', 'Failed to initialize media');
     }
 
-    // Drain any buffered candidates
     const buffered = signalingClient.drainBufferedSignals(event.callId);
     for (const sig of buffered) {
       await this.handleIncomingSignal(sig);
@@ -499,7 +708,6 @@ class CallManager {
 
   private async handleRemoteCancelled(event: { callId: string; reason?: string }) {
     if (this.activeCall && this.activeCall.callId === event.callId) {
-      // If we already accepted the call locally on this device, ignore 'answered_elsewhere'
       if (event.reason === 'answered_elsewhere' && this.activeCall.state !== 'incoming_ringing') {
         return;
       }
@@ -548,9 +756,116 @@ class CallManager {
     }
   }
 
+  private async handleRemoteState(event: {
+    callId: string;
+    from: string;
+    state: any;
+  }) {
+    if (!this.activeCall || this.activeCall.callId !== event.callId) return;
+
+    const state = event.state;
+    if (!state) return;
+
+    if (state.type === 'camera_toggle') {
+      this.activeCall.isRemoteCameraOff = !!state.isCameraOff;
+      this.notify();
+    } else if (state.type === 'upgrade_request') {
+      // Voice to Video upgrade requested by remote
+      Alert.alert(
+        'Switch to Video Call',
+        `${this.activeCall.remoteName || this.activeCall.remoteNumber} wants to switch to a video call.`,
+        [
+          {
+            text: 'Decline',
+            style: 'cancel',
+            onPress: () => {
+              signalingClient.sendState(this.activeCall!.callId, {
+                type: 'upgrade_response',
+                accepted: false,
+              });
+            },
+          },
+          {
+            text: 'Accept',
+            onPress: async () => {
+              const hasCam = await this.ensureCameraPermission();
+              if (!hasCam) {
+                signalingClient.sendState(this.activeCall!.callId, {
+                  type: 'upgrade_response',
+                  accepted: false,
+                });
+                return;
+              }
+              signalingClient.sendState(this.activeCall!.callId, {
+                type: 'upgrade_response',
+                accepted: true,
+              });
+              await this.performUpgradeToVideo(false);
+            },
+          },
+        ]
+      );
+    } else if (state.type === 'upgrade_response') {
+      if (this.activeCall) {
+        this.activeCall.upgradePending = false;
+        this.notify();
+      }
+      if (state.accepted) {
+        await this.performUpgradeToVideo(true);
+      } else {
+        Alert.alert('Upgrade Declined', 'Remote party declined switching to video.');
+      }
+    }
+  }
+
+  public async requestUpgradeToVideo(): Promise<void> {
+    if (!this.activeCall || this.activeCall.state !== 'connected' || this.activeCall.kind === 'video') {
+      return;
+    }
+
+    const hasCam = await this.ensureCameraPermission();
+    if (!hasCam) {
+      Alert.alert('Permission Required', 'Camera permission is required to switch to video.');
+      return;
+    }
+
+    this.activeCall.upgradePending = true;
+    this.notify();
+
+    signalingClient.sendState(this.activeCall.callId, {
+      type: 'upgrade_request',
+      kind: 'video',
+    });
+  }
+
+  private async performUpgradeToVideo(isInitiator: boolean): Promise<void> {
+    if (!this.activeCall) return;
+
+    try {
+      await webrtcClient.addVideoTrack();
+      this.activeCall.kind = 'video';
+      this.activeCall.isSpeakerOn = true;
+      this.activeCall.isLocalCameraOff = false;
+      this.activeCall.isFrontCamera = true;
+      this.activeCall.upgradePending = false;
+      await webrtcClient.setSpeakerphoneOn(true);
+
+      if (isInitiator) {
+        const offer = await webrtcClient.createOffer();
+        signalingClient.sendSignal(this.activeCall.callId, 'offer', offer);
+      }
+
+      activateKeepAwakeAsync('active_video_call').catch(() => {});
+      router.replace('/calls/video');
+      this.notify();
+    } catch (e) {
+      console.warn('[CallManager] Failed to upgrade to video:', e);
+    }
+  }
+
   private handleIceStateChange(state: string) {
     if (!this.activeCall || this.activeCall.state === 'ended') return;
-    console.log(`[Milestone1-Evidence] ICE Connection State: ${state}, CallState: ${this.activeCall.state}`);
+    console.log(`[CallManager] ICE Connection State: ${state}, CallState: ${this.activeCall.state}`);
 
     if (state === 'connected' || state === 'completed') {
       if (this.activeCall.state !== 'connected') {
@@ -565,7 +880,6 @@ class CallManager {
     } else if (state === 'disconnected') {
       this.activeCall.state = 'reconnecting';
       this.notify();
-      // Try ICE restart
       webrtcClient
         .restartIce()
         .then((offer) => {
@@ -615,7 +929,7 @@ class CallManager {
 
       const stats = await webrtcClient.getStats();
       console.log(
-        `[Milestone1-Evidence] Stats -> CandidateType: ${stats.selectedCandidateType || 'host/srflx'}, BytesRecv: ${stats.bytesReceived}, BytesSent: ${stats.bytesSent}, Lost: ${stats.packetsLost}`
+        `[CallManager] Stats -> CandidateType: ${stats.selectedCandidateType || 'host/srflx'}, BytesRecv: ${stats.bytesReceived}, BytesSent: ${stats.bytesSent}, Lost: ${stats.packetsLost}`
       );
 
       // Check packet activity
@@ -627,7 +941,6 @@ class CallManager {
           this.notify();
         }
       } else {
-        // No new bytes for a while
         const silentDurationMs = Date.now() - this.lastMediaPacketTime;
         if (silentDurationMs > 6000 && !this.activeCall.qualityWarning) {
           this.activeCall.qualityWarning = 'Poor connection';
@@ -676,6 +989,24 @@ class CallManager {
     this.notify();
   }
 
+  public toggleCamera() {
+    if (!this.activeCall || this.activeCall.kind !== 'video') return;
+    this.activeCall.isLocalCameraOff = !this.activeCall.isLocalCameraOff;
+    webrtcClient.setVideoEnabled(!this.activeCall.isLocalCameraOff);
+    this.notify();
+    signalingClient.sendState(this.activeCall.callId, {
+      type: 'camera_toggle',
+      isCameraOff: this.activeCall.isLocalCameraOff,
+    });
+  }
+
+  public flipCamera() {
+    if (!this.activeCall || this.activeCall.kind !== 'video') return;
+    webrtcClient.switchCamera();
+    this.activeCall.isFrontCamera = webrtcClient.isCameraFacingUser();
+    this.notify();
+  }
+
   public async toggleBluetooth() {
     if (!this.activeCall) return;
     if (Platform.OS === 'android') {
@@ -702,18 +1033,24 @@ class CallManager {
   private async showOngoingNotification() {
     if (Platform.OS !== 'android' || !this.activeCall) return;
 
+    const isVideo = this.activeCall.kind === 'video';
+    const fgTypes = isVideo
+      ? [
+          AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+          AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_CAMERA,
+        ]
+      : [AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE];
+
     try {
       await notifee.displayNotification({
         id: 'active_call',
         title: this.activeCall.remoteName || this.activeCall.remoteNumber,
-        body: 'Ongoing voice call',
+        body: isVideo ? 'Ongoing video call' : 'Ongoing voice call',
         android: {
           channelId: 'calls',
           asForegroundService: true,
           ongoing: true,
-          foregroundServiceTypes: [
-            AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-          ],
+          foregroundServiceTypes: fgTypes,
           actions: [
             {
               title: 'End',
@@ -727,7 +1064,7 @@ class CallManager {
         await notifee.displayNotification({
           id: 'active_call',
           title: this.activeCall.remoteName || this.activeCall.remoteNumber,
-          body: 'Ongoing voice call',
+          body: isVideo ? 'Ongoing video call' : 'Ongoing voice call',
           android: {
             channelId: 'calls',
             ongoing: true,
@@ -746,6 +1083,14 @@ class CallManager {
   private async updateOngoingNotification() {
     if (Platform.OS !== 'android' || !this.activeCall) return;
 
+    const isVideo = this.activeCall.kind === 'video';
+    const fgTypes = isVideo
+      ? [
+          AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+          AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_CAMERA,
+        ]
+      : [AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE];
+
     try {
       const mins = Math.floor(this.activeCall.durationSeconds / 60);
       const secs = this.activeCall.durationSeconds % 60;
@@ -754,14 +1099,12 @@ class CallManager {
       await notifee.displayNotification({
         id: 'active_call',
         title: this.activeCall.remoteName || this.activeCall.remoteNumber,
-        body: `Call in progress (${timeStr})`,
+        body: `${isVideo ? 'Video' : 'Voice'} call in progress (${timeStr})`,
         android: {
           channelId: 'calls',
           asForegroundService: true,
           ongoing: true,
-          foregroundServiceTypes: [
-            AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-          ],
+          foregroundServiceTypes: fgTypes,
           actions: [
             {
               title: 'End',
@@ -779,7 +1122,7 @@ class CallManager {
         await notifee.displayNotification({
           id: 'active_call',
           title: this.activeCall.remoteName || this.activeCall.remoteNumber,
-          body: `Call in progress (${timeStr})`,
+          body: `${isVideo ? 'Video' : 'Voice'} call in progress (${timeStr})`,
           android: {
             channelId: 'calls',
             ongoing: true,
@@ -833,13 +1176,21 @@ class CallManager {
   }
 
   private async insertChatCallMessage(
+    callId: string,
     remoteNumber: string,
     direction: CallDirection,
+    kind: CallKind,
     outcome: CallOutcome,
     duration: number,
     remoteName?: string
   ) {
     try {
+      // If the call was attended (completed), ONLY the caller records the chat message
+      // (As requested: "See when I make a call and other side they attended then in the chat it is showing multiple times only from the caller side the message needs to send...")
+      if (outcome === 'completed' && direction !== 'outgoing') {
+        return;
+      }
+
       const session = await SecureSession.getSession();
       const myNumber = session?.number || '';
       if (!myNumber) return;
@@ -848,24 +1199,31 @@ class CallManager {
       const mins = Math.floor(duration / 60);
       const secs = duration % 60;
       const durationStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const prefix = kind === 'video' ? 'Video call' : 'Voice call';
 
-      let body = 'Voice call';
+      let body = prefix;
       if (outcome === 'completed') {
-        body = `Voice call (${durationStr})`;
+        body = `${prefix} (${durationStr})`;
       } else if (outcome === 'missed') {
-        body = direction === 'incoming' ? 'Missed voice call' : 'Unanswered voice call';
+        body = direction === 'incoming' ? `Missed ${kind} call` : `Unanswered ${kind} call`;
       } else if (outcome === 'declined') {
-        body = 'Declined voice call';
+        body = `Declined ${kind} call`;
       } else if (outcome === 'cancelled') {
-        body = 'Cancelled voice call';
+        body = `Cancelled ${kind} call`;
       } else if (outcome === 'busy') {
         body = 'User busy';
       } else {
         body = 'Call failed';
       }
 
+      const msgId = `call_msg_${callId}`;
+      const existing = await messagesRepository.getMessageById(msgId);
+      if (existing) {
+        return;
+      }
+
       const msg = {
-        id: Crypto.randomUUID(),
+        id: msgId,
         conversationId,
         senderNumber: direction === 'outgoing' ? myNumber : remoteNumber,
         type: 'call' as const,
@@ -893,6 +1251,7 @@ class CallManager {
     this.clearRingTimer();
     this.clearCallTimers();
     await this.dismissOngoingNotification();
+    deactivateKeepAwake('active_video_call').catch(() => {});
 
     if (!this.activeCall) {
       await webrtcClient.close();
@@ -910,12 +1269,22 @@ class CallManager {
       remoteName,
     } = this.activeCall;
 
+    // Deduplication guard: ensure terminateCall runs exactly once per callId
+    if (this.terminatedCallIds.has(callId) || state === 'ended') {
+      return;
+    }
+    this.terminatedCallIds.add(callId);
+
+    try {
+      await notifee.cancelNotification(`call_${callId}`);
+    } catch {}
+
     // Send server signaling termination if not already sent
     if (state === 'outgoing_ringing') {
       signalingClient.sendCancel(callId);
     } else if (state === 'incoming_ringing') {
       signalingClient.sendDecline(callId);
-    } else if (state !== 'ended') {
+    } else {
       signalingClient.sendEnd(callId);
     }
 
@@ -943,8 +1312,10 @@ class CallManager {
 
     // Insert inline chat call event
     await this.insertChatCallMessage(
+      callId,
       remoteNumber,
       direction,
+      kind,
       finalOutcome,
       durationSeconds,
       remoteName

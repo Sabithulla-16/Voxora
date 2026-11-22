@@ -37,6 +37,11 @@ export default function CallDetailsScreen() {
     await callManager.startCall(call.phoneNumber, 'voice');
   };
 
+  const handleVideoCall = async () => {
+    if (!call) return;
+    await callManager.startCall(call.phoneNumber, 'video');
+  };
+
   const handleMessage = () => {
     if (!call) return;
     router.push({
@@ -134,9 +139,20 @@ export default function CallDetailsScreen() {
               onPress={handleCallBack}
               style={[styles.actionButton, { backgroundColor: colors.accent }]}
             >
-              <Ionicons name="call" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Ionicons name="call" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
               <AppText variant="caption" weight="semibold" style={{ color: '#FFFFFF' }}>
-                Voice Call
+                Voice
+              </AppText>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleVideoCall}
+              style={[styles.actionButton, { backgroundColor: colors.accent }]}
+            >
+              <Ionicons name="videocam" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
+              <AppText variant="caption" weight="semibold" style={{ color: '#FFFFFF' }}>
+                Video
               </AppText>
             </TouchableOpacity>
 
@@ -145,7 +161,7 @@ export default function CallDetailsScreen() {
               onPress={handleMessage}
               style={[styles.actionButton, { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)' }]}
             >
-              <Ionicons name="chatbubble" size={16} color={colors.text} style={{ marginRight: 6 }} />
+              <Ionicons name="chatbubble" size={15} color={colors.text} style={{ marginRight: 5 }} />
               <AppText variant="caption" weight="semibold" color="text">
                 Message
               </AppText>
@@ -164,6 +180,7 @@ export default function CallDetailsScreen() {
           contentContainerStyle={{ paddingBottom: 24 }}
           renderItem={({ item }) => {
             const isMissed = item.outcome === 'missed';
+            const isVideo = item.kind === 'video';
             const iconName = isMissed
               ? 'arrow-down-outline'
               : item.direction === 'incoming'
@@ -182,11 +199,19 @@ export default function CallDetailsScreen() {
                 </View>
 
                 <View style={styles.historyDetails}>
-                  <AppText variant="bodySm" weight="medium" color="text">
-                    {item.direction === 'incoming' ? 'Incoming call' : 'Outgoing call'}
-                    {isMissed ? ' (Missed)' : ''}
-                  </AppText>
-                  <AppText variant="caption" color="secondary">
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons
+                      name={isVideo ? 'videocam-outline' : 'call-outline'}
+                      size={13}
+                      color={colors.secondary}
+                      style={{ marginRight: 4 }}
+                    />
+                    <AppText variant="bodySm" weight="medium" color="text">
+                      {item.direction === 'incoming' ? (isVideo ? 'Incoming video' : 'Incoming voice') : (isVideo ? 'Outgoing video' : 'Outgoing voice')}
+                      {isMissed ? ' (Missed)' : ''}
+                    </AppText>
+                  </View>
+                  <AppText variant="caption" color="secondary" style={{ marginTop: 2 }}>
                     {formatDateTime(item.startedAt)}
                   </AppText>
                 </View>

@@ -1,9 +1,9 @@
+/* eslint-disable react-hooks/refs */
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Animated,
   Easing,
   StatusBar,
@@ -195,6 +195,15 @@ export default function ActiveCallScreen() {
     }
   };
 
+  const handleRequestVideoUpgrade = async () => {
+    if (activeCall?.state !== 'connected') {
+      showToast('Wait until call is connected');
+      return;
+    }
+    showToast('Requesting switch to video...');
+    await callManager.requestUpgradeToVideo();
+  };
+
   const handleToggleMute = () => {
     callManager.toggleMute();
   };
@@ -225,13 +234,6 @@ export default function ActiveCallScreen() {
 
   const displayName = activeCall?.remoteName || activeCall?.remoteNumber || 'Unknown';
   const displayPhone = activeCall?.remoteName ? activeCall.remoteNumber : '';
-  const initials = displayName
-    .split(' ')
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'VO';
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -561,13 +563,23 @@ export default function ActiveCallScreen() {
           <View style={styles.controlCol}>
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={() => showToast('Video call switch coming soon')}
-              style={[styles.secondaryBtn, { backgroundColor: surfaceColor, borderColor }]}
+              onPress={handleRequestVideoUpgrade}
+              style={[
+                styles.secondaryBtn,
+                {
+                  backgroundColor: activeCall?.upgradePending ? accentDim : surfaceColor,
+                  borderColor: activeCall?.upgradePending ? accentColor : borderColor,
+                },
+              ]}
             >
-              <Ionicons name="videocam-outline" size={20} color={colors.text} />
+              <Ionicons
+                name={activeCall?.upgradePending ? 'videocam' : 'videocam-outline'}
+                size={20}
+                color={activeCall?.upgradePending ? accentColor : colors.text}
+              />
             </TouchableOpacity>
             <AppText variant="caption" weight="medium" color="secondary" style={styles.secondaryLabel}>
-              Video
+              {activeCall?.upgradePending ? 'Pending...' : 'Video'}
             </AppText>
           </View>
         </View>

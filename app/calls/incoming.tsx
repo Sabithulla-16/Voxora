@@ -1,9 +1,9 @@
+/* eslint-disable react-hooks/refs */
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Animated,
   Easing,
   StatusBar,
@@ -34,7 +34,7 @@ function VoxoraBrandWave({ size = 20, color }: { size?: number; color: string })
 }
 
 export default function IncomingCallScreen() {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
   const [activeCall, setActiveCall] = useState<ActiveCallInfo | null>(
     callManager.getActiveCall()
   );
@@ -162,7 +162,11 @@ export default function IncomingCallScreen() {
       } else if (call.state === 'connected') {
         if (!hasDismissedRef.current) {
           hasDismissedRef.current = true;
-          router.replace('/calls/active');
+          if (call.kind === 'video') {
+            router.replace('/calls/video');
+          } else {
+            router.replace('/calls/active');
+          }
         }
       } else if (call.state === 'ended') {
         dismissScreen();
@@ -173,6 +177,10 @@ export default function IncomingCallScreen() {
 
   const handleAccept = async () => {
     await callManager.acceptCall();
+  };
+
+  const handleAcceptVoiceOnly = async () => {
+    await callManager.acceptCall({ answerWithVoiceOnly: true });
   };
 
   const handleDecline = async () => {
@@ -192,15 +200,9 @@ export default function IncomingCallScreen() {
     }
   };
 
+  const isVideo = activeCall?.kind === 'video';
   const displayName = activeCall?.remoteName || activeCall?.remoteNumber || 'Unknown Caller';
   const displayPhone = activeCall?.remoteName ? activeCall.remoteNumber : '';
-  const initials = displayName
-    .split(' ')
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'VO';
 
   const accentColor = isDark ? '#E58B6D' : '#D97757';
   const accentDim = isDark ? 'rgba(229, 139, 109, 0.14)' : 'rgba(217, 119, 87, 0.12)';
@@ -225,7 +227,7 @@ export default function IncomingCallScreen() {
               Voxora
             </AppText>
             <AppText variant="caption" weight="medium" color="secondary" style={styles.brandSubtitle}>
-              Private Calling
+              {isVideo ? 'WebRTC Video Call' : 'Private Calling'}
             </AppText>
           </View>
         </View>
@@ -306,15 +308,19 @@ export default function IncomingCallScreen() {
             </AppText>
           ) : null}
 
-          {/* Dynamic Call Status Pill with EQ bars */}
+          {/* Dynamic Call Status Pill */}
           <View style={[styles.statusPill, { backgroundColor: surfaceColor, borderColor }]}>
-            <View style={styles.eqRow}>
-              <Animated.View style={[styles.eqBar, { height: eq1, backgroundColor: accentColor }]} />
-              <Animated.View style={[styles.eqBar, { height: eq2, backgroundColor: accentColor }]} />
-              <Animated.View style={[styles.eqBar, { height: eq3, backgroundColor: accentColor }]} />
-            </View>
+            {isVideo ? (
+              <Ionicons name="videocam" size={15} color={accentColor} style={{ marginRight: 6 }} />
+            ) : (
+              <View style={styles.eqRow}>
+                <Animated.View style={[styles.eqBar, { height: eq1, backgroundColor: accentColor }]} />
+                <Animated.View style={[styles.eqBar, { height: eq2, backgroundColor: accentColor }]} />
+                <Animated.View style={[styles.eqBar, { height: eq3, backgroundColor: accentColor }]} />
+              </View>
+            )}
             <AppText variant="caption" weight="semibold" color="text" style={styles.statusPillText}>
-              Incoming voice call
+              {isVideo ? 'Incoming video call' : 'Incoming voice call'}
             </AppText>
           </View>
         </View>
@@ -322,17 +328,30 @@ export default function IncomingCallScreen() {
 
       {/* Bottom Controls */}
       <View style={styles.bottomSection}>
-        {/* Secondary: Reply with Message */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleReplyWithMessage}
-          style={[styles.replyPillBtn, { backgroundColor: surfaceColor, borderColor }]}
-        >
-          <Ionicons name="chatbubble-ellipses-outline" size={15} color={accentColor} style={{ marginRight: 6 }} />
-          <AppText variant="caption" weight="medium" color="text">
-            Reply with Message
-          </AppText>
-        </TouchableOpacity>
+        {/* Answer with voice only option for video calls */}
+        {isVideo ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleAcceptVoiceOnly}
+            style={[styles.replyPillBtn, { backgroundColor: surfaceColor, borderColor, marginBottom: 12 }]}
+          >
+            <Ionicons name="mic-outline" size={15} color={accentColor} style={{ marginRight: 6 }} />
+            <AppText variant="caption" weight="medium" color="text">
+              Answer with voice only
+            </AppText>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleReplyWithMessage}
+            style={[styles.replyPillBtn, { backgroundColor: surfaceColor, borderColor }]}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={15} color={accentColor} style={{ marginRight: 6 }} />
+            <AppText variant="caption" weight="medium" color="text">
+              Reply with Message
+            </AppText>
+          </TouchableOpacity>
+        )}
 
         {/* Primary Row: Decline & Accept */}
         <View style={styles.primaryButtonsRow}>
@@ -358,13 +377,13 @@ export default function IncomingCallScreen() {
                 activeOpacity={0.8}
                 onPress={handleAccept}
                 style={[styles.actionBtn, { backgroundColor: acceptColor, shadowColor: acceptColor }]}
-                accessibilityLabel="Accept Call"
+                accessibilityLabel={isVideo ? 'Accept with Video' : 'Accept Call'}
               >
-                <Ionicons name="call" size={32} color="#FFFFFF" />
+                <Ionicons name={isVideo ? 'videocam' : 'call'} size={32} color="#FFFFFF" />
               </TouchableOpacity>
             </Animated.View>
             <AppText variant="caption" weight="semibold" color="secondary" style={styles.btnLabel}>
-              Accept
+              {isVideo ? 'Accept Video' : 'Accept'}
             </AppText>
           </View>
         </View>

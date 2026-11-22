@@ -10,6 +10,7 @@ export interface SignalingHandler {
   onEnded?: (event: { callId: string; reason?: string }) => void;
   onSignal?: (event: { callId: string; from: string; type: 'offer' | 'answer' | 'candidate'; payload: any }) => void;
   onFailed?: (event: { callId: string; reason?: string }) => void;
+  onState?: (event: { callId: string; from: string; state: any }) => void;
 }
 
 export class SignalingClient {
@@ -112,6 +113,14 @@ export class SignalingClient {
         this.handler?.onFailed?.({
           callId: event.callId,
           reason: event.reason,
+        });
+        break;
+
+      case 'call.state':
+        this.handler?.onState?.({
+          callId: event.callId,
+          from: event.from,
+          state: event.state,
         });
         break;
     }

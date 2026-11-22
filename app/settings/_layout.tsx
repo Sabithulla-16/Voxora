@@ -20,6 +20,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="privacy" />
       <Stack.Screen name="security" />
       <Stack.Screen name="storage" />
+      <Stack.Screen name="calling" />
       <Stack.Screen name="account" />
       <Stack.Screen name="blocked" />
     </Stack>

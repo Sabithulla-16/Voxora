@@ -340,20 +340,32 @@ export class CallService {
     this.markUserInCall(callerNumber, callId);
     this.markUserInCall(canonicalCallee, callId);
 
+    const callerProfile = await this.db.getProfile(callerNumber);
+    const callerDisplayName = callerProfile?.displayName || callerNumber;
+
     if (isCalleeOnline) {
       // Send call.incoming to all callee sockets
       this.connectionManager.sendToNumber(canonicalCallee, {
         type: 'call.incoming',
         callId,
         from: callerNumber,
+        callerName: callerDisplayName,
         kind,
         createdAt: nowIso,
       });
       calleeReached = true;
     } else {
       // Send high-priority FCM wake
-      // Payload carries ONLY { type, callId } and nothing else
-      const pushSent = await this.fcmService.sendCallWake(canonicalCallee, callId, 'incoming_call');
+      const pushSent = await this.fcmService.sendCallWake(
+        canonicalCallee,
+        callId,
+        'incoming_call',
+        {
+          from: callerNumber,
+          callerName: callerDisplayName,
+          kind,
+        }
+      );
       if (pushSent) {
         calleeReached = true;
       }
@@ -411,6 +423,9 @@ export class CallService {
 
       // Record 'missed': callee gets missed-call record/push ONLY IF they weren't connected
       if (!call.calleeConnectedDuringRinging) {
+        const callerProfile = await this.db.getProfile(call.caller);
+        const callerDisplayName = callerProfile?.displayName || call.caller;
+
         // Queue call_event in message_queue (24 hour expiry)
         await this.queueService.enqueue({
           messageId: callId,
@@ -420,6 +435,7 @@ export class CallService {
           ciphertext: JSON.stringify({
             callId,
             from: call.caller,
+            callerName: callerDisplayName,
             kind: call.kind,
             outcome: 'missed',
             timestamp: new Date().toISOString(),
@@ -427,8 +443,12 @@ export class CallService {
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
 
-        // FCM wake-up with no content (only type and callId)
-        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call');
+        // FCM wake-up
+        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call', {
+          from: call.caller,
+          callerName: callerDisplayName,
+          kind: call.kind,
+        });
       }
     }
 
@@ -623,6 +643,9 @@ export class CallService {
 
       // If callee wasn't connected, queue missed_call record and send FCM push
       if (!call.calleeConnectedDuringRinging) {
+        const callerProfile = await this.db.getProfile(call.caller);
+        const callerDisplayName = callerProfile?.displayName || call.caller;
+
         await this.queueService.enqueue({
           messageId: callId,
           kind: 'call_event',
@@ -631,6 +654,7 @@ export class CallService {
           ciphertext: JSON.stringify({
             callId,
             from: call.caller,
+            callerName: callerDisplayName,
             kind: call.kind,
             outcome: 'cancelled',
             timestamp: new Date().toISOString(),
@@ -638,7 +662,11 @@ export class CallService {
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
 
-        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call');
+        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call', {
+          from: call.caller,
+          callerName: callerDisplayName,
+          kind: call.kind,
+        });
       }
     }
 

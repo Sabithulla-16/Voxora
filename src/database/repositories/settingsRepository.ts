@@ -41,6 +41,12 @@ export interface MediaSettings {
   saveToGallery: boolean;
 }
 
+export interface CallingSettings {
+  useLessDataForCalls: boolean;
+  alwaysRelayCalls: boolean;
+  speakerDefaultVideo: boolean;
+}
+
 interface SettingRow {
   key: string;
   value: string;
@@ -534,6 +540,38 @@ class SettingsRepository {
       appLockEnabled: current.appLockEnabled,
       autoLockTimeout: current.autoLockTimeout,
     });
+  }
+
+  /**
+   * Retrieves calling and network preferences from local_settings.
+   */
+  async getCallingSettings(): Promise<CallingSettings> {
+    const [useLessDataStr, alwaysRelayStr, speakerDefaultStr] = await Promise.all([
+      this.get('calling.useLessData', 'false'),
+      this.get('calling.alwaysRelay', 'false'),
+      this.get('calling.speakerDefaultVideo', 'true'),
+    ]);
+
+    return {
+      useLessDataForCalls: useLessDataStr === 'true',
+      alwaysRelayCalls: alwaysRelayStr === 'true',
+      speakerDefaultVideo: speakerDefaultStr !== 'false',
+    };
+  }
+
+  /**
+   * Updates calling and network preferences in local_settings.
+   */
+  async updateCallingSettings(updates: Partial<CallingSettings>): Promise<void> {
+    if (updates.useLessDataForCalls !== undefined) {
+      await this.set('calling.useLessData', String(updates.useLessDataForCalls));
+    }
+    if (updates.alwaysRelayCalls !== undefined) {
+      await this.set('calling.alwaysRelay', String(updates.alwaysRelayCalls));
+    }
+    if (updates.speakerDefaultVideo !== undefined) {
+      await this.set('calling.speakerDefaultVideo', String(updates.speakerDefaultVideo));
+    }
   }
 
   /**
