@@ -174,6 +174,27 @@ async function main() {
     }
   }
 
+  // 9. Android Mipmap Icons (ic_launcher.webp, foreground, background, monochrome)
+  const mipmapDensities = [
+    { name: 'mdpi', iconSize: 48, adaptiveSize: 108 },
+    { name: 'hdpi', iconSize: 72, adaptiveSize: 162 },
+    { name: 'xhdpi', iconSize: 96, adaptiveSize: 216 },
+    { name: 'xxhdpi', iconSize: 144, adaptiveSize: 324 },
+    { name: 'xxxhdpi', iconSize: 192, adaptiveSize: 432 },
+  ];
+
+  console.log('Generating Android mipmap icons across densities...');
+  for (const { name, iconSize, adaptiveSize } of mipmapDensities) {
+    const dir = path.join(RES_DIR, 'mipmap-' + name);
+    if (fs.existsSync(dir)) {
+      await sharp(path.join(ASSETS_DIR, 'icon.png')).resize(iconSize, iconSize).toFormat('webp').toFile(path.join(dir, 'ic_launcher.webp'));
+      await sharp(path.join(ASSETS_DIR, 'icon.png')).resize(iconSize, iconSize).toFormat('webp').toFile(path.join(dir, 'ic_launcher_round.webp'));
+      await sharp(path.join(ASSETS_DIR, 'android-icon-background.png')).resize(adaptiveSize, adaptiveSize).toFormat('webp').toFile(path.join(dir, 'ic_launcher_background.webp'));
+      await sharp(path.join(ASSETS_DIR, 'android-icon-foreground.png')).resize(adaptiveSize, adaptiveSize).toFormat('webp').toFile(path.join(dir, 'ic_launcher_foreground.webp'));
+      await sharp(path.join(ASSETS_DIR, 'android-icon-monochrome.png')).resize(adaptiveSize, adaptiveSize).toFormat('webp').toFile(path.join(dir, 'ic_launcher_monochrome.webp'));
+    }
+  }
+
   console.log('[AssetGenerator] All brand assets successfully generated!');
 }
 
