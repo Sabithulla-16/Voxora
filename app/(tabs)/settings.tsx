@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { Screen, VoxoraLogo, Avatar } from '../../src/components';
+import { Screen, VoxoraLogo, Avatar, BrandHeader } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { settingsRepository, LocalProfile } from '../../src/database/repositories/settingsRepository';
 import { SecureSession } from '../../src/services';
@@ -75,15 +75,7 @@ export default function SettingsHomeScreen() {
       {/* ----------------------------------------------------------- */}
       {/* APP HEADER: LOGO + WORDMARK                                 */}
       {/* ----------------------------------------------------------- */}
-      <View style={[styles.headerContainer, { borderBottomColor: 'transparent' }]}>
-        <View style={styles.brandRow}>
-          <VoxoraLogo size={24} animated={false} />
-          <View style={styles.wordmarkContainer}>
-            <Text style={[styles.brandText, { color: colors.text }]}>Voxora</Text>
-            <View style={[styles.brandDot, { backgroundColor: colors.accent }]} />
-          </View>
-        </View>
-      </View>
+      <BrandHeader />
 
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg }]}

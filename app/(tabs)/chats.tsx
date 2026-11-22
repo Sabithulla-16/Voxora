@@ -13,7 +13,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Line } from 'react-native-svg';
-import { Screen, AppText, Avatar } from '../../src/components';
+import { Screen, AppText, Avatar, BrandHeader } from '../../src/components';
 import { useTheme } from '../../src/theme';
 import { conversationsRepository } from '../../src/database/repositories/conversationsRepository';
 import { ConversationSummary, MessageDeliveryStatus } from '../../src/types';
@@ -401,23 +401,8 @@ export default function ChatsDashboardScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <View style={styles.container}>
-        {/* Top Header: Voxora Logo + Theme Switcher + Profile Avatar */}
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingTop: spacing.xs }]}>
-          {/* Left: Geometric Soundwave Glyph + Wordmark */}
-          <View style={styles.brandRow}>
-            <View style={styles.soundwaveMark}>
-              <View style={[styles.glyphBar, { height: 10, backgroundColor: colors.accent }]} />
-              <View style={[styles.glyphBar, { height: 16, backgroundColor: colors.accent }]} />
-              <View style={[styles.glyphBar, { height: 8, backgroundColor: colors.accent }]} />
-            </View>
-            <View style={styles.wordmarkGroup}>
-              <AppText variant="title" weight="bold" color="text" letterSpacing={-0.5}>
-                Voxora
-              </AppText>
-              <View style={[styles.brandDot, { backgroundColor: colors.accent }]} />
-            </View>
-          </View>
-        </View>
+        {/* Top Header: Voxora Logo + Wordmark */}
+        <BrandHeader style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs }} />
 
         {/* Headline & Editorial Intro */}
         <View style={[styles.introSection, { paddingHorizontal: spacing.lg }]}>

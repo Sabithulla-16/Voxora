@@ -1,0 +1,17 @@
+<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Solid Monochrome Silhouette for Notifications & Android 13+ Themed Icons -->
+  <!-- Outer Chamfer Frame -->
+  <rect x="10" y="10" width="76" height="76" rx="24" stroke="#FFFFFF" stroke-width="5" />
+  
+  <!-- Central Sound-Wave Frequency Bars -->
+  <!-- Bar 1 (Outer Left) -->
+  <rect x="25" y="38" width="5.5" height="20" rx="2.75" fill="#FFFFFF" />
+  <!-- Bar 2 (Mid Left) -->
+  <rect x="35.5" y="27" width="5.5" height="42" rx="2.75" fill="#FFFFFF" />
+  <!-- Bar 3 (Center Signature Peak) -->
+  <rect x="45.5" y="18" width="5.5" height="60" rx="2.75" fill="#FFFFFF" />
+  <!-- Bar 4 (Mid Right) -->
+  <rect x="55.5" y="27" width="5.5" height="42" rx="2.75" fill="#FFFFFF" />
+  <!-- Bar 5 (Outer Right) -->
+  <rect x="65.5" y="38" width="5.5" height="20" rx="2.75" fill="#FFFFFF" />
+</svg>

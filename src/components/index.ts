@@ -9,4 +9,5 @@ export * from './Screen';
 export * from './VoxoraLogo';
 export * from './AppLockOverlay';
 export * from './VoiceMessageBubble';
+export * from './BrandHeader';
 export * from './feedback';

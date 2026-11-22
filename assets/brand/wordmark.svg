@@ -1,0 +1,12 @@
+<svg viewBox="0 0 160 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Geometric Soundwave Glyph -->
+  <rect x="4" y="13" width="3.2" height="10" rx="1.6" fill="#D97757" />
+  <rect x="10.2" y="8" width="3.2" height="20" rx="1.6" fill="#D97757" />
+  <rect x="16.4" y="14" width="3.2" height="8" rx="1.6" fill="#D97757" />
+
+  <!-- Voxora Typography -->
+  <text x="28" y="24" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" letter-spacing="-0.5" fill="#202124">Voxora</text>
+  
+  <!-- Signature Accent Dot -->
+  <circle cx="103" cy="22" r="2.5" fill="#D97757" />
+</svg>

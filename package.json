@@ -46,6 +46,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "sharp": "^0.35.5",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -55,7 +56,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx tests/appError.test.ts && npm test --prefix voxora-backend"
+    "test": "tsx tests/appError.test.ts && npm test --prefix voxora-backend",
+    "generate-assets": "node scripts/generate-brand-assets.mjs"
   },
   "private": true
 }

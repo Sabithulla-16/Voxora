@@ -33,6 +33,10 @@ import { Message } from '../../types/message';
 
 export const BACKGROUND_NOTIFICATION_TASK = 'VOXORA_BACKGROUND_NOTIFICATION_TASK';
 
+export const NOTIFICATION_SMALL_ICON = 'ic_notification';
+export const NOTIFICATION_ACCENT_COLOR = '#D97757';
+export const NOTIFICATION_LARGE_ICON = 'icon';
+
 export interface HeadlessReplyTiming {
   headlessStartMs: number;
   dbOpenMs: number;
@@ -580,7 +584,8 @@ class NotificationService {
       android: {
         channelId,
         sound: settings.sound ? 'voxora_notification' : undefined,
-        smallIcon: 'ic_launcher',
+        smallIcon: NOTIFICATION_SMALL_ICON,
+        color: NOTIFICATION_ACCENT_COLOR,
         pressAction: {
           id: 'default',
         },
@@ -985,7 +990,8 @@ class NotificationService {
         body: "Couldn't send. Tap to retry",
         android: {
           channelId: 'messages_v2',
-          smallIcon: 'ic_launcher',
+          smallIcon: NOTIFICATION_SMALL_ICON,
+          color: NOTIFICATION_ACCENT_COLOR,
           pressAction: {
             id: 'default',
           },
@@ -1051,7 +1057,9 @@ class NotificationService {
         android: {
           channelId: 'calls',
           importance: AndroidImportance.HIGH,
-          smallIcon: 'ic_launcher',
+          smallIcon: NOTIFICATION_SMALL_ICON,
+          color: NOTIFICATION_ACCENT_COLOR,
+          largeIcon: NOTIFICATION_LARGE_ICON,
           pressAction: {
             id: 'default',
           },
@@ -1162,6 +1170,9 @@ class NotificationService {
             channelId: 'calls',
             category: AndroidCategory.CALL,
             importance: AndroidImportance.HIGH,
+            smallIcon: NOTIFICATION_SMALL_ICON,
+            color: NOTIFICATION_ACCENT_COLOR,
+            largeIcon: NOTIFICATION_LARGE_ICON,
             fullScreenAction: {
               id: 'full_screen_call',
               launchActivity: 'default',

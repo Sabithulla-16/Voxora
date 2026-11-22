@@ -10,7 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Line } from 'react-native-svg';
-import { Screen, AppText } from '../../src/components';
+import { Screen, AppText, BrandHeader } from '../../src/components';
 import { Avatar } from '../../src/components/Avatar';
 import { useTheme } from '../../src/theme';
 import { callsRepository } from '../../src/database/repositories/callsRepository';
@@ -146,20 +146,8 @@ export default function CallsScreen() {
     <Screen edges={['top', 'left', 'right']} backgroundColor={bgScreenColor} style={styles.container}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      {/* Header: Voxora Logo + Wordmark (NO top right call icon per Stitch Screen 14) */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={[styles.brandIconBox, { backgroundColor: surfaceColor, borderColor }]}>
-            <VoxoraBrandWave size={16} color={accentColor} />
-          </View>
-          <View style={styles.brandTitleRow}>
-            <AppText variant="headline" weight="bold" color="text" style={styles.brandTitle}>
-              Voxora
-            </AppText>
-            <View style={[styles.brandDot, { backgroundColor: accentColor }]} />
-          </View>
-        </View>
-      </View>
+      {/* Header: Voxora Logo + Wordmark */}
+      <BrandHeader style={{ paddingHorizontal: 24, paddingTop: 10, paddingBottom: 4 }} />
 
       {/* Main Heading Area */}
       <View style={styles.headingArea}>

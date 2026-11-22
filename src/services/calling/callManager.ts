@@ -23,6 +23,11 @@ import {
   CallOutcome,
   IceServersResponse,
 } from './types';
+import {
+  NOTIFICATION_SMALL_ICON,
+  NOTIFICATION_ACCENT_COLOR,
+  NOTIFICATION_LARGE_ICON,
+} from '../notifications/notificationService';
 
 const RING_TIMEOUT_MS = 45000;
 const MEDIA_TIMEOUT_MS = 15000;
@@ -1069,6 +1074,9 @@ class CallManager {
           channelId: 'calls',
           asForegroundService: true,
           ongoing: true,
+          smallIcon: NOTIFICATION_SMALL_ICON,
+          color: NOTIFICATION_ACCENT_COLOR,
+          largeIcon: NOTIFICATION_LARGE_ICON,
           foregroundServiceTypes: fgTypes,
           actions: [
             {
@@ -1087,6 +1095,9 @@ class CallManager {
           android: {
             channelId: 'calls',
             ongoing: true,
+            smallIcon: NOTIFICATION_SMALL_ICON,
+            color: NOTIFICATION_ACCENT_COLOR,
+            largeIcon: NOTIFICATION_LARGE_ICON,
             actions: [
               {
                 title: 'End',
@@ -1123,6 +1134,9 @@ class CallManager {
           channelId: 'calls',
           asForegroundService: true,
           ongoing: true,
+          smallIcon: NOTIFICATION_SMALL_ICON,
+          color: NOTIFICATION_ACCENT_COLOR,
+          largeIcon: NOTIFICATION_LARGE_ICON,
           foregroundServiceTypes: fgTypes,
           actions: [
             {

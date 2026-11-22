@@ -7,6 +7,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#101114"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.voxora.app"
@@ -47,7 +52,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/brand/notification-icons/drawable-xxhdpi.png",
           "color": "#D97757",
           "sounds": [
             "./assets/sounds/voxora_notification.wav"
@@ -59,7 +64,8 @@
       "expo-audio",
       "expo-splash-screen",
       "@config-plugins/react-native-webrtc",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withNotificationIcons.js"
     ]
   }
 }

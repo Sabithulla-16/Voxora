@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, AppText, Avatar } from '../../src/components';
+import { Screen, AppText, Avatar, BrandHeader } from '../../src/components';
 import { showDialog } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
 import { contactsRepository } from '../../src/database/repositories/contactsRepository';
@@ -172,21 +172,7 @@ export default function ContactsListScreen() {
       {/* ------------------------------------------------------------- */}
       {/* HEADER: Sound-wave Logo + Wordmark                            */}
       {/* ------------------------------------------------------------- */}
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.bg }]}>
-        <View style={styles.headerLeft}>
-          {/* Authentic Soundwave Logo */}
-          <View style={styles.logoBars}>
-            <View style={[styles.bar, { height: 8, backgroundColor: colors.accent }]} />
-            <View style={[styles.bar, { height: 16, backgroundColor: colors.accent }]} />
-            <View style={[styles.bar, { height: 22, backgroundColor: colors.accent }]} />
-            <View style={[styles.bar, { height: 12, backgroundColor: colors.accent }]} />
-            <View style={[styles.bar, { height: 6, backgroundColor: colors.accent }]} />
-          </View>
-          <Text style={[styles.logoText, { color: colors.text }]}>
-            Voxora<Text style={{ color: colors.accent }}>.</Text>
-          </Text>
-        </View>
-      </View>
+      <BrandHeader />
 
       <View style={styles.container}>
         {/* ------------------------------------------------------------- */}
