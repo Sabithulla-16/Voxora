@@ -14,16 +14,28 @@ import { VoxoraLogo } from './VoxoraLogo';
 import { hapticFeedback } from '../services/haptics';
 import { securityService } from '../services/security/securityService';
 import { settingsRepository } from '../database/repositories/settingsRepository';
+import { callManager } from '../services/calling/callManager';
 
 const PIN_LENGTH = 4;
 
 export function AppLockOverlay() {
   const { colors, isDark } = useTheme();
   const [isLocked, setIsLocked] = useState(false);
+  const [isCallActive, setIsCallActive] = useState(() => {
+    const active = callManager.getActiveCall();
+    return !!active && active.state !== 'ended';
+  });
   const [pin, setPin] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [shakeAnim] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const unsub = callManager.subscribe((call) => {
+      setIsCallActive(!!call && call.state !== 'ended');
+    });
+    return unsub;
+  }, []);
 
   // Initialize security service with current settings & subscribe
   useEffect(() => {
@@ -116,7 +128,7 @@ export function AppLockOverlay() {
     setErrorMessage(null);
   }, [isVerifying, pin.length]);
 
-  if (!isLocked) return null;
+  if (!isLocked || isCallActive) return null;
 
   return (
     <Modal

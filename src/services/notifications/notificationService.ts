@@ -26,7 +26,7 @@ import {
 import { conversationsRepository } from '../../database/repositories/conversationsRepository';
 import { SecureSession } from '../storage/secureSession';
 import { accountScope } from '../accounts/accountScope';
-import { getBaseUrl, refreshAccessToken } from '../api/client';
+import { getBaseUrl, refreshAccessToken, apiClient } from '../api/client';
 import { encryptPayload } from '../crypto/messageCrypto';
 import { wsClient } from '../websocket/client';
 import { Message } from '../../types/message';
@@ -143,7 +143,9 @@ class NotificationService {
         id: 'calls',
         name: 'Calls',
         importance: AndroidImportance.HIGH,
+        sound: 'default',
         vibration: true,
+        vibrationPattern: [0, 1000, 800, 1000, 800, 1000],
         lights: true,
         lightColor: '#D97757',
       });
@@ -272,8 +274,16 @@ class NotificationService {
    * Handles user tapping on a notification to open the conversation.
    * Resolves against the active account; ignores taps from another account.
    */
-  private handleNotificationTap(notification: Notification) {
-    const activeScope = accountScope.getActiveScope();
+  private async handleNotificationTap(notification: Notification) {
+    let activeScope = accountScope.getActiveScope();
+    if (!activeScope) {
+      const session = await SecureSession.getSession();
+      if (session) {
+        const scope = accountScope.getScopeForNumber(session.number);
+        accountScope.setActiveScope(scope);
+        activeScope = accountScope.getActiveScope();
+      }
+    }
     if (!activeScope) {
       console.log('[NotificationService] Tap ignored: no active account session');
       return;
@@ -288,6 +298,19 @@ class NotificationService {
     if (notifType === 'incoming_call' && this.navigationRouter) {
       try {
         this.navigationRouter.push('/calls/incoming');
+      } catch {}
+      return;
+    }
+
+    if (notifType === 'missed_call' && this.navigationRouter) {
+      try {
+        const callId = notification?.data?.callId;
+        if (callId) {
+          this.navigationRouter.push({
+            pathname: '/calls/[id]',
+            params: { id: String(callId) },
+          });
+        }
       } catch {}
       return;
     }
@@ -310,7 +333,15 @@ class NotificationService {
    * Centralized event handler for both foreground and background notification interactions.
    */
   public async handleEvent(type: EventType, detail: any, isHeadless: boolean): Promise<void> {
-    const activeScope = accountScope.getActiveScope();
+    let activeScope = accountScope.getActiveScope();
+    if (!activeScope) {
+      const session = await SecureSession.getSession();
+      if (session) {
+        const scope = accountScope.getScopeForNumber(session.number);
+        accountScope.setActiveScope(scope);
+        activeScope = accountScope.getActiveScope();
+      }
+    }
     if (!activeScope) {
       console.log('[NotificationService] Event ignored: no active account session');
       return;
@@ -329,7 +360,7 @@ class NotificationService {
     if (type === EventType.PRESS) {
       // User tapped the notification itself
       if (detail?.notification) {
-        this.handleNotificationTap(detail.notification);
+        await this.handleNotificationTap(detail.notification);
       }
       if (notificationId) {
         await notifee.cancelNotification(notificationId);
@@ -345,8 +376,22 @@ class NotificationService {
       }
 
       if (pressActionId === 'decline_call') {
+        const notifCallId = detail?.notification?.data?.callId;
+        if (notifCallId) {
+          try {
+            await apiClient(`/v1/calls/${notifCallId}/end`, {
+              method: 'POST',
+              body: JSON.stringify({ reason: 'declined' }),
+              headers: { 'Content-Type': 'application/json' },
+            });
+          } catch {}
+          try {
+            const { signalingClient } = await import('../calling/signalingClient');
+            signalingClient.sendDecline(String(notifCallId));
+          } catch {}
+        }
         const { callManager } = await import('../calling/callManager');
-        await callManager.declineCall();
+        await callManager.declineCall(notifCallId ? String(notifCallId) : undefined);
         if (notificationId) {
           try { await notifee.cancelNotification(notificationId); } catch {}
         }
@@ -354,8 +399,13 @@ class NotificationService {
       }
 
       if (pressActionId === 'accept_call') {
+        const notifCallId = detail?.notification?.data?.callId;
         const { callManager } = await import('../calling/callManager');
-        await callManager.acceptCall();
+        if (callManager.getActiveCall()) {
+          await callManager.acceptCall();
+        } else if (notifCallId) {
+          callManager.setPendingAnswer(String(notifCallId));
+        }
         if (notificationId) {
           try { await notifee.cancelNotification(notificationId); } catch {}
         }
@@ -959,10 +1009,68 @@ class NotificationService {
   }
 
   /**
+   * Displays a Missed Call notification on the high-importance 'calls' channel.
+   * Tapping opens Call Details (/calls/[id]). Respects preview mode and blocked contacts.
+   */
+  public async showMissedCallNotification(params: {
+    callId: string;
+    callerNumber: string;
+    kind: 'voice' | 'video';
+  }): Promise<void> {
+    const { callId, callerNumber, kind } = params;
+    if (!callerNumber) return;
+
+    // 1. Blocked callers never generate notifications
+    const isBlocked = await blockedRepository.isBlocked(callerNumber);
+    if (isBlocked) return;
+
+    // 2. Notification settings check
+    const settings = await settingsRepository.getNotificationSettings();
+    if (!settings.enabled) return;
+
+    const contact = await contactsRepository.getContactByNumber(callerNumber);
+    const callerName = contact?.name || callerNumber;
+    const isVideo = kind === 'video';
+
+    let displayTitle = callerName;
+    let displayBody = isVideo ? 'Missed video call' : 'Missed voice call';
+
+    if (settings.previewMode === 'hide_all') {
+      displayTitle = 'Voxora';
+      displayBody = 'Missed call';
+    } else if (settings.previewMode === 'sender_only') {
+      displayTitle = callerName;
+      displayBody = 'Missed call';
+    }
+
+    try {
+      await notifee.displayNotification({
+        id: `missed_call_${callId}`,
+        title: displayTitle,
+        body: displayBody,
+        android: {
+          channelId: 'calls',
+          importance: AndroidImportance.HIGH,
+          smallIcon: 'ic_launcher',
+          pressAction: {
+            id: 'default',
+          },
+        },
+        data: {
+          type: 'missed_call',
+          callId,
+          phoneNumber: callerNumber,
+          kind,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] Failed to display missed call notification:', err);
+    }
+  }
+
+  /**
    * Headless background wake task.
-   * Triggered when an FCM data wake push { type: 'new_message' } arrives in background or killed state.
-   * Connects via temporary WebSocket, runs queue.sync, saves incoming messages to SQLite,
-   * shows local notifications, and disconnects cleanly with a hard 20s time limit.
+   * Triggered when an FCM data wake push arrives in background or killed state.
    */
   public async handleBackgroundWake(payload?: any): Promise<void> {
     console.log('[NotificationService] Headless background wake triggered by FCM data push', payload);
@@ -975,22 +1083,55 @@ class NotificationService {
     // Handle high-priority incoming call wake push while app is closed/backgrounded
     if (payload?.type === 'incoming_call') {
       const callId = payload.callId;
-      const callerNumber = payload.from || payload.callerNumber || '';
-      const isVideo = payload.kind === 'video';
+      if (!callId) return;
 
-      let callerName: string | undefined;
+      // 1. Deduplication: check if call is already ringing in CallManager
+      try {
+        const { callManager } = await import('../calling/callManager');
+        const active = callManager.getActiveCall();
+        if (active && active.callId === callId) {
+          console.log('[NotificationService] Incoming call already ringing/active locally, skipping duplicate wake');
+          return;
+        }
+      } catch {}
+
+      // 2. Fetch call details fast from server via GET /v1/calls/:callId
+      let callerNumber = payload.from || payload.callerNumber || '';
+      let isVideo = payload.kind === 'video';
+      let callerName = payload.callerName;
+
+      try {
+        const res = await apiClient<any>(`/v1/calls/${callId}`, { method: 'GET' });
+        if (res) {
+          if (res.state === 'ended') {
+            console.log('[NotificationService] Call already ended or cancelled on server; ignoring wake');
+            return;
+          }
+          if (res.from) callerNumber = res.from;
+          if (res.kind) isVideo = res.kind === 'video';
+          if (res.callerName) callerName = res.callerName;
+        }
+      } catch (err) {
+        console.warn('[NotificationService] Could not reach GET /v1/calls/:callId; falling back to payload metadata', err);
+      }
+
+      // 3. Blocked contact check
+      if (callerNumber) {
+        const isBlocked = await blockedRepository.isBlocked(callerNumber);
+        if (isBlocked) {
+          console.log('[NotificationService] Caller is blocked, ignoring call wake');
+          return;
+        }
+      }
+
+      // 4. Resolve caller name from local contacts or directory
       if (callerNumber) {
         try {
-          const { contactsRepository } = await import('../../database/repositories/contactsRepository');
           const contact = await contactsRepository.getContactByNumber(callerNumber);
           if (contact?.name) {
             callerName = contact.name;
           }
         } catch {}
-
-        if (!callerName && payload.callerName && payload.callerName !== callerNumber) {
-          callerName = payload.callerName;
-        }
 
         if (!callerName) {
           try {
@@ -1006,6 +1147,12 @@ class NotificationService {
       const displayTitle = callerName || callerNumber || (isVideo ? 'Incoming Video Call' : 'Incoming Voice Call');
       const displayBody = isVideo ? 'Incoming video call' : 'Incoming voice call';
 
+      // 5. Connect WebSocket quickly
+      try {
+        wsClient.connect();
+      } catch {}
+
+      // 6. Display high-priority full-screen intent ringing notification
       try {
         await notifee.displayNotification({
           id: `call_${callId}`,
@@ -1044,6 +1191,17 @@ class NotificationService {
       } catch (err) {
         console.warn('[NotificationService] Failed to display background call wake notification:', err);
       }
+
+      // 45s safety timer to stop ringing and clean up if unanswered
+      setTimeout(async () => {
+        try {
+          const { callManager } = await import('../calling/callManager');
+          const active = callManager.getActiveCall();
+          if (!active || active.callId !== callId) {
+            await notifee.cancelNotification(`call_${callId}`);
+          }
+        } catch {}
+      }, 46000);
     }
 
     const hardTimeoutMs = 20000;

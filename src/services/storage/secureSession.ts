@@ -112,8 +112,12 @@ export const SecureSession = {
    * Retrieves the access token for the active account.
    */
   async getAccessToken(): Promise<string | null> {
-    const scope = accountScope.getActiveScope();
-    if (!scope) return null;
+    let scope = accountScope.getActiveScope();
+    if (!scope) {
+      await this.getSession();
+      scope = accountScope.getActiveScope();
+      if (!scope) return null;
+    }
     return await getStorageItem(scope.secureKeys.ACCESS_TOKEN);
   },
 
@@ -121,8 +125,12 @@ export const SecureSession = {
    * Retrieves the refresh token for the active account.
    */
   async getRefreshToken(): Promise<string | null> {
-    const scope = accountScope.getActiveScope();
-    if (!scope) return null;
+    let scope = accountScope.getActiveScope();
+    if (!scope) {
+      await this.getSession();
+      scope = accountScope.getActiveScope();
+      if (!scope) return null;
+    }
     return await getStorageItem(scope.secureKeys.REFRESH_TOKEN);
   },
 

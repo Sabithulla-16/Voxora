@@ -355,16 +355,11 @@ export class CallService {
       });
       calleeReached = true;
     } else {
-      // Send high-priority FCM wake
+      // Send high-priority FCM wake (data-only, no caller details)
       const pushSent = await this.fcmService.sendCallWake(
         canonicalCallee,
         callId,
-        'incoming_call',
-        {
-          from: callerNumber,
-          callerName: callerDisplayName,
-          kind,
-        }
+        'incoming_call'
       );
       if (pushSent) {
         calleeReached = true;
@@ -443,12 +438,8 @@ export class CallService {
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
 
-        // FCM wake-up
-        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call', {
-          from: call.caller,
-          callerName: callerDisplayName,
-          kind: call.kind,
-        });
+        // FCM wake-up (data-only, no caller details)
+        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call');
       }
     }
 
@@ -662,11 +653,8 @@ export class CallService {
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
 
-        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call', {
-          from: call.caller,
-          callerName: callerDisplayName,
-          kind: call.kind,
-        });
+        // FCM wake-up (data-only, no caller details)
+        await this.fcmService.sendCallWake(call.canonicalCallee, callId, 'missed_call');
       }
     }
 
@@ -839,12 +827,24 @@ export class CallService {
       ) {
         call.calleeConnectedDuringRinging = true;
 
-        this.connectionManager.sendToNumber(call.canonicalCallee, {
-          type: 'call.incoming',
-          callId: call.callId,
-          from: call.caller,
-          kind: call.kind,
-          createdAt: call.createdAt.toISOString(),
+        this.db.getProfile(call.caller).then((callerProfile) => {
+          this.connectionManager.sendToNumber(call.canonicalCallee, {
+            type: 'call.incoming',
+            callId: call.callId,
+            from: call.caller,
+            callerName: callerProfile?.displayName || call.caller,
+            kind: call.kind,
+            createdAt: call.createdAt.toISOString(),
+          });
+        }).catch(() => {
+          this.connectionManager.sendToNumber(call.canonicalCallee, {
+            type: 'call.incoming',
+            callId: call.callId,
+            from: call.caller,
+            callerName: call.caller,
+            kind: call.kind,
+            createdAt: call.createdAt.toISOString(),
+          });
         });
       }
     }

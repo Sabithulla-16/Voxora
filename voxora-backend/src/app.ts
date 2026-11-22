@@ -127,7 +127,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.register(createProfileRoutes(numberService, authService));
   app.register(createMediaRoutes(authService, db));
   app.register(transcribeRoutes);
-  app.register(createCallsRoutes(turn, authService));
+  app.register(createCallsRoutes(turn, authService, db, callService));
 
   // Register WebSocket route (/v1/ws)
   app.register(createWebSocketRoutes(wsHandler));

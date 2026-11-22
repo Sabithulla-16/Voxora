@@ -47,4 +47,28 @@ export const DevicesApi = {
       // Keep pending for next launch
     }
   },
+
+  /**
+   * Checks whether the backend currently stores an FCM push token for the active user.
+   * Returns a boolean count/flag without exposing token details.
+   */
+  async checkPushToken(): Promise<{ hasToken: boolean }> {
+    return await apiClient<{ hasToken: boolean }>('/v1/devices/push-token', {
+      method: 'GET',
+    });
+  },
+
+  /**
+   * Deletes the stored FCM push token on the backend on logout.
+   */
+  async deletePushToken(): Promise<void> {
+    try {
+      await apiClient('/v1/devices/push-token', {
+        method: 'DELETE',
+      });
+      await SecureSession.setPendingFcmToken(null);
+    } catch {
+      // Ignored
+    }
+  },
 };

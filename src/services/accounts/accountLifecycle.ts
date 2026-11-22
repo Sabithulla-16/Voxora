@@ -158,6 +158,9 @@ export const accountLifecycle = {
    * with local logout immediately.
    */
   async logout(options: CloseAccountOptions = {}): Promise<void> {
+    // 1. Remove device push token from backend
+    await DevicesApi.deletePushToken().catch(() => {});
+
     const refreshToken = await SecureSession.getRefreshToken();
     if (refreshToken) {
       try {

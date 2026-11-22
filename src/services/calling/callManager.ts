@@ -42,8 +42,17 @@ class CallManager {
   private pendingLocalCandidates: any[] = [];
   private wasCameraOnBeforeBackground = false;
   private terminatedCallIds = new Set<string>();
+  private pendingAnswerCallId?: string;
 
   public devAutoAccept = false;
+
+  public setPendingAnswer(callId: string) {
+    this.pendingAnswerCallId = callId;
+    if (this.activeCall && this.activeCall.callId === callId && this.activeCall.state === 'incoming_ringing') {
+      this.pendingAnswerCallId = undefined;
+      this.acceptCall();
+    }
+  }
 
   constructor() {
     this.setupSignalingListeners();
@@ -389,10 +398,18 @@ class CallManager {
       }
     }
 
-    // 2. Already in an active call -> decline as busy and record missed call
+    // 2. Already in an active call -> decline as busy and record missed call quietly
     if (this.activeCall && this.activeCall.state !== 'ended') {
       signalingClient.sendDecline(event.callId);
-      await this.saveCallRecord(event.callId, event.from, 'incoming', event.kind || 'voice', 'busy', 0);
+      await this.saveCallRecord(event.callId, event.from, 'incoming', event.kind || 'voice', 'missed', 0);
+      try {
+        const { notificationService } = await import('../notifications/notificationService');
+        await notificationService.showMissedCallNotification({
+          callId: event.callId,
+          callerNumber: event.from,
+          kind: event.kind || 'voice',
+        });
+      } catch {}
       return;
     }
 
@@ -511,6 +528,13 @@ class CallManager {
       } catch {}
     }
 
+    if (this.pendingAnswerCallId && this.pendingAnswerCallId === event.callId) {
+      this.pendingAnswerCallId = undefined;
+      setTimeout(() => {
+        this.acceptCall();
+      }, 300);
+    }
+
     if (this.devAutoAccept) {
       console.log('[AutoAccept] Auto-accepting incoming call from:', event.from);
       setTimeout(() => {
@@ -551,18 +575,8 @@ class CallManager {
         const hasCam = await this.ensureCameraPermission();
         if (!this.activeCall || this.activeCall.callId !== callId) return;
         if (!hasCam) {
-          Alert.alert(
-            'Camera Permission Denied',
-            'Voxora could not access your camera. Would you like to answer with voice only?',
-            [
-              { text: 'Decline', style: 'cancel', onPress: () => this.declineCall() },
-              {
-                text: 'Answer Voice Only',
-                onPress: () => this.acceptCall({ answerWithVoiceOnly: true }),
-              },
-            ]
-          );
-          return;
+          console.log('[CallManager] Camera permission not granted, falling back to voice-only for this video call');
+          localCamOff = true;
         }
       }
     }
@@ -621,11 +635,16 @@ class CallManager {
   /**
    * Callee declines the incoming call.
    */
-  public async declineCall(): Promise<void> {
-    if (!this.activeCall) return;
-    const callId = this.activeCall.callId;
+  public async declineCall(targetCallId?: string): Promise<void> {
+    const callId = targetCallId || this.activeCall?.callId;
+    if (!callId) return;
     signalingClient.sendDecline(callId);
-    await this.terminateCall('declined', 'Call declined');
+    try {
+      await notifee.cancelNotification(`call_${callId}`);
+    } catch {}
+    if (this.activeCall && this.activeCall.callId === callId) {
+      await this.terminateCall('declined', 'Call declined');
+    }
   }
 
   /**
@@ -1309,6 +1328,18 @@ class CallManager {
       durationSeconds,
       startedAt
     );
+
+    // If incoming call was missed, show missed call notification
+    if (finalOutcome === 'missed' && direction === 'incoming') {
+      try {
+        const { notificationService } = await import('../notifications/notificationService');
+        await notificationService.showMissedCallNotification({
+          callId,
+          callerNumber: remoteNumber,
+          kind: kind || 'voice',
+        });
+      } catch {}
+    }
 
     // Insert inline chat call event
     await this.insertChatCallMessage(

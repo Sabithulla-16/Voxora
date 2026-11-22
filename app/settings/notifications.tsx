@@ -384,6 +384,29 @@ export default function NotificationSettingsScreen() {
           </Text>
         </View>
 
+        {/* Troubleshooting link */}
+        <View style={[styles.sectionWrap, { marginTop: 20 }]}>
+          <Text style={[styles.sectionLabel, { color: colors.secondary }]}>TROUBLESHOOTING</Text>
+          <View style={[styles.cardGroup, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <TouchableOpacity
+              style={styles.switchRow}
+              onPress={() => router.push('/settings/call-troubleshoot' as any)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.switchRowLeft}>
+                <Ionicons name="help-buoy-outline" size={20} color={colors.accent} style={styles.rowIcon} />
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>Calls not ringing?</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.secondary }]}>
+                    Fix background restrictions, lock-screen permissions, and OEM battery limits
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
         <View style={{ height: 40 }} />
       </ScrollView>
     </Screen>

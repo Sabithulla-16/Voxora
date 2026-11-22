@@ -21,6 +21,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="security" />
       <Stack.Screen name="storage" />
       <Stack.Screen name="calling" />
+      <Stack.Screen name="call-troubleshoot" />
       <Stack.Screen name="account" />
       <Stack.Screen name="blocked" />
     </Stack>

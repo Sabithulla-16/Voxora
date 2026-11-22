@@ -12,7 +12,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, AppText, AppInput, AppButton, Header } from '../../src/components';
 import { useTheme } from '../../src/theme';
-import { AuthApi, accountScope, accountLifecycle } from '../../src/services';
+import { AuthApi, accountScope, accountLifecycle, notificationService, DevicesApi } from '../../src/services';
 import { useAuth } from '../../src/contexts';
 import { formatVoxoraNumber, extractVoxoraDigits, toCanonicalVoxoraNumber } from '@voxora/shared';
 
@@ -126,6 +126,10 @@ export default function LoginScreen() {
 
       // Reload auth context
       await reloadUser?.();
+
+      // Register / sync FCM push token with backend for this account
+      notificationService.registerForPushNotifications().catch(() => {});
+      DevicesApi.syncPendingPushToken().catch(() => {});
 
       // Reset navigation directly to Chats
       router.replace('/(tabs)/chats');

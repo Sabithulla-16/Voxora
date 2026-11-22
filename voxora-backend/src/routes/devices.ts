@@ -11,6 +11,21 @@ export function createDeviceRoutes(
   const authenticate = createAuthMiddleware(authService);
 
   return async (fastify) => {
+    fastify.get('/v1/devices/push-token', {
+      preHandler: authenticate,
+      handler: async (request, reply) => {
+        const userNumber = request.userNumber;
+        if (!userNumber) {
+          return reply.status(401).send({ error: 'Unauthorized' });
+        }
+        const row = await db.getNumber(userNumber);
+        const hasToken = !!(row && row.fcm_token && row.fcm_token.length > 0);
+        return reply.status(200).send({
+          hasToken,
+        });
+      },
+    });
+
     fastify.put('/v1/devices/push-token', {
       preHandler: authenticate,
       handler: async (request, reply) => {
@@ -43,6 +58,18 @@ export function createDeviceRoutes(
         return reply.status(200).send({
           success: true,
         });
+      },
+    });
+
+    fastify.delete('/v1/devices/push-token', {
+      preHandler: authenticate,
+      handler: async (request, reply) => {
+        const userNumber = request.userNumber;
+        if (!userNumber) {
+          return reply.status(401).send({ error: 'Unauthorized' });
+        }
+        await db.updateFcmToken(userNumber, null);
+        return reply.status(200).send({ success: true });
       },
     });
   };

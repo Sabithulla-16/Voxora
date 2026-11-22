@@ -35,6 +35,18 @@ export class SignalingClient {
 
   public setHandler(handler: SignalingHandler | null) {
     this.handler = handler;
+    if (handler && handler.onSignal && this.signalBuffer.size > 0) {
+      for (const [, signals] of this.signalBuffer.entries()) {
+        for (const sig of signals) {
+          try {
+            handler.onSignal(sig);
+          } catch (err) {
+            console.warn('[SignalingClient] Error delivering buffered signal:', err);
+          }
+        }
+      }
+      this.signalBuffer.clear();
+    }
   }
 
   private handleServerEvent(event: any) {
