@@ -118,7 +118,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   // Register HTTP Endpoints
   app.register(createHealthRoutes(db));
-  app.register(createNumberRoutes(numberService, authService, db));
+  app.register(createNumberRoutes(authService, db));
   app.register(createAuthRoutes(numberService, authService));
   app.register(createDeviceRoutes(db, authService));
   app.register(createBlockRoutes(blockService, authService));

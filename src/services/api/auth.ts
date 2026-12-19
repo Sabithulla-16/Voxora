@@ -18,9 +18,7 @@ import { SecureSession, SecureStorage } from '../storage/secureSession';
 const PENDING_LOGOUTS_KEY = 'vox_pending_logouts';
 
 export const AuthApi = {
-  /**
-   * Registers a selected number with a strong password and reservation token.
-   */
+  /** Registers a user-entered phone number with a strong password and profile. */
   async register(params: RegisterRequest): Promise<RegisterResponse> {
     const data = await apiClient<RegisterResponse>('/v1/auth/register', {
       method: 'POST',

@@ -8,35 +8,17 @@ describe('Public Profile & Lookup Integration (Addition A)', () => {
   let app: FastifyInstance;
 
   const validPassword = 'CorrectHorseBatteryStaple99!';
+  let numberSequence = 0;
 
   beforeEach(async () => {
     db = new MemoryDatabase();
+    numberSequence = 0;
     app = buildApp({ db, enableRateLimit: false, startCleanupJob: false });
     await app.ready();
   });
 
   async function registerUser(displayName: string, numberInput?: string): Promise<{ number: string; accessToken: string }> {
-    let number: string;
-    let reservationToken: string;
-
-    if (numberInput) {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/v1/numbers/reserve',
-        payload: { number: numberInput },
-      });
-      const body = JSON.parse(res.payload);
-      number = body.number;
-      reservationToken = body.reservationToken;
-    } else {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/v1/numbers/suggest?count=1',
-      });
-      const body = JSON.parse(res.payload);
-      number = body.numbers[0];
-      reservationToken = body.items[0].reservationToken;
-    }
+    const number = numberInput || `+91 9876 ${String(500000 + ++numberSequence)}`;
 
     const regRes = await app.inject({
       method: 'POST',
@@ -44,7 +26,6 @@ describe('Public Profile & Lookup Integration (Addition A)', () => {
       payload: {
         number,
         password: validPassword,
-        reservationToken,
         displayName,
         about: 'Hey there! Using Voxora.',
         avatar: { kind: 'initial', value: 'teal' },

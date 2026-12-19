@@ -869,22 +869,15 @@ export default function IndividualChatScreen() {
   const { colors, spacing, radii, typography, isDark } = useTheme();
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      (e) => {
-        setKeyboardHeight(e.endCoordinates?.height || 0);
-        setIsKeyboardVisible(true);
-      }
+      () => setIsKeyboardVisible(true)
     );
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => {
-        setKeyboardHeight(0);
-        setIsKeyboardVisible(false);
-      }
+      () => setIsKeyboardVisible(false)
     );
     return () => {
       showSub.remove();
@@ -1973,11 +1966,10 @@ export default function IndividualChatScreen() {
   const hasTypedText = inputText.trim().length > 0;
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
+    <Screen edges={['top', 'left', 'right']} keyboardAvoiding={false}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         {/* ----------------------------------------------------------- */}
         {/* COMPACT CHAT HEADER                                         */}
@@ -2176,7 +2168,10 @@ export default function IndividualChatScreen() {
               {
                 backgroundColor: colors.surface,
                 borderTopColor: colors.border,
-                paddingBottom: isKeyboardVisible ? 12 : Math.max(12, insets.bottom),
+                paddingBottom:
+                  isKeyboardVisible
+                    ? 12
+                    : Math.max(12, insets.bottom),
               },
             ]}
           >
@@ -2209,7 +2204,10 @@ export default function IndividualChatScreen() {
               {
                 backgroundColor: colors.bg,
                 borderTopColor: colors.border,
-                paddingBottom: isKeyboardVisible ? 8 : Math.max(8, insets.bottom),
+                paddingBottom:
+                  isKeyboardVisible
+                    ? 8
+                    : Math.max(8, insets.bottom),
               },
             ]}
           >

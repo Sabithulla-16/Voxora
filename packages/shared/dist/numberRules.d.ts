@@ -15,8 +15,9 @@ export interface NumberValidationOptions {
  */
 export declare const DEFAULT_RESERVED_PREFIXES: readonly string[];
 /**
- * Strips all formatting, spaces, and country code prefix (+91 / 91)
- * to return the 10 local subscriber digits.
+ * Strips formatting and the supported +91 / 91 country-code prefix to return
+ * the 10 local subscriber digits. Other country-code lengths are preserved so
+ * validation rejects them instead of silently changing the entered identity.
  */
 export declare function extractVoxoraDigits(input: string): string;
 /**

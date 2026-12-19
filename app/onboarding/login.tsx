@@ -90,7 +90,7 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     const digits = extractVoxoraDigits(number);
     if (digits.length < 10) {
-      setErrorMessage('Please enter a valid 10-digit Voxora number');
+      setErrorMessage('Please enter a valid 10-digit phone number');
       return;
     }
     if (!password) {
@@ -186,7 +186,7 @@ export default function LoginScreen() {
               Welcome Back
             </AppText>
             <AppText variant="subhead" color="secondary" style={styles.heroSubtitle}>
-              Sign in to your Voxora account with your number and password.
+              Sign in to your Voxora account with your phone number and password.
             </AppText>
           </View>
 
@@ -217,7 +217,7 @@ export default function LoginScreen() {
 
           {/* Number Field */}
           <AppInput
-            label="Voxora Number"
+            label="Phone Number"
             value={number}
             onChangeText={handleNumberChange}
             placeholder="(555) 000-0000"
@@ -278,9 +278,9 @@ export default function LoginScreen() {
               style={{ paddingVertical: spacing.sm }}
             >
               <AppText variant="subhead" color="secondary">
-                Don't have a number?{' '}
+                New to Voxora?{' '}
                 <AppText variant="subhead" weight="semibold" color="accent">
-                  Create a number
+                  Create an account
                 </AppText>
               </AppText>
             </TouchableOpacity>

@@ -30,10 +30,11 @@ describe('Account & Privacy Endpoints', () => {
     });
     await app.ready();
 
-    // 1. Reserve number
-    const reserveResult = await numberService.reserve(testNumber);
-    // 2. Register number
-    const regResult = await numberService.register(testNumber, testSecret, reserveResult.reservationToken);
+    const regResult = await numberService.register({
+      number: testNumber,
+      password: testSecret,
+      displayName: 'Test User',
+    });
     accessToken = regResult.accessToken;
     refreshToken = regResult.refreshToken;
   });
@@ -235,12 +236,12 @@ describe('Account & Privacy Endpoints', () => {
       const pending = await db.fetchPendingMessages('+91 8400 126789');
       expect(pending.some((m) => m.sender_number === testNumber)).toBe(false);
 
-      // Critical requirement: Verify old number CANNOT register again
-      await expect(numberService.register(testNumber, testSecret)).rejects.toThrow();
-
-      // Verify old number cannot be returned by available numbers pool
-      const available = await db.reserveAvailableNumbers(10, 10);
-      expect(available.some((n) => n.number === testNumber)).toBe(false);
+      // Retired numbers remain blocked from being registered again.
+      await expect(numberService.register({
+        number: testNumber,
+        password: testSecret,
+        displayName: 'Test User',
+      })).rejects.toThrow();
     });
   });
 });

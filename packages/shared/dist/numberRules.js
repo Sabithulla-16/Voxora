@@ -18,8 +18,9 @@ export const DEFAULT_RESERVED_PREFIXES = [
     '00',
 ];
 /**
- * Strips all formatting, spaces, and country code prefix (+91 / 91)
- * to return the 10 local subscriber digits.
+ * Strips formatting and the supported +91 / 91 country-code prefix to return
+ * the 10 local subscriber digits. Other country-code lengths are preserved so
+ * validation rejects them instead of silently changing the entered identity.
  */
 export function extractVoxoraDigits(input) {
     if (!input)
@@ -27,9 +28,6 @@ export function extractVoxoraDigits(input) {
     const digits = input.replace(/\D/g, '');
     if (digits.length === 12 && digits.startsWith('91')) {
         return digits.slice(2);
-    }
-    if (digits.length > 10) {
-        return digits.slice(-10);
     }
     return digits;
 }

@@ -30,10 +30,6 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long').default('voxora_high_entropy_jwt_secret_must_be_configured_properly_32char'),
   JWT_ACCESS_EXPIRATION: z.string().default('15m'),
   REFRESH_TOKEN_EXPIRATION_DAYS: z.coerce.number().default(30),
-  RESERVATION_DURATION_MINUTES: z.coerce.number().default(10),
-  MAX_ACTIVE_RESERVATIONS_PER_IP: z.coerce.number().default(10),
-  RESERVE_RATE_LIMIT_PER_MINUTE: z.coerce.number().default(10),
-  RESERVE_DAILY_CAP_PER_IP: z.coerce.number().default(100),
   RESERVATION_CLEANUP_INTERVAL_MS: z.coerce.number().default(120000), // 2 minutes
   RATE_LIMIT_MAX: z.coerce.number().default(60),
   MAX_CIPHERTEXT_SIZE: z.coerce.number().default(65536), // 64 KB

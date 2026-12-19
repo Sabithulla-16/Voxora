@@ -22,6 +22,7 @@ import {
   ALLOWED_AVATAR_PRESETS,
   AvatarDescriptor,
   validatePassword,
+  validateVoxoraNumber,
   COMMON_PASSWORDS,
   formatVoxoraNumber,
   extractVoxoraDigits,
@@ -29,11 +30,12 @@ import {
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ number?: string; reservationToken?: string }>();
+  const params = useLocalSearchParams<{ number?: string }>();
   const { colors, spacing, radii } = useTheme();
 
-  const reservedNumber = params.number || '';
-  const reservationToken = params.reservationToken || '';
+  const phoneNumber = params.number || '';
+  const validation = validateVoxoraNumber(phoneNumber);
+  const canonicalNumber = validation.valid && validation.canonical ? validation.canonical : '';
 
   // Password state
   const [password, setPassword] = useState('');
@@ -55,9 +57,9 @@ export default function ProfileSetupScreen() {
   // Password rule checks
   const isLenValid = password.length >= 8 && password.length <= 128;
   const isNotCommon = !COMMON_PASSWORDS.includes(password.toLowerCase().trim());
-  const cleanPhone = extractVoxoraDigits(reservedNumber);
+  const cleanPhone = extractVoxoraDigits(phoneNumber);
   const isNotPhone = cleanPhone.length > 0
-    ? password.trim() !== reservedNumber.trim() && password.trim() !== cleanPhone
+    ? password.trim() !== phoneNumber.trim() && password.trim() !== cleanPhone
     : true;
   const isMatch = password.length > 0 && password === confirmPassword;
 
@@ -94,12 +96,12 @@ export default function ProfileSetupScreen() {
   };
 
   const handleCreateAccount = async () => {
-    if (!reservedNumber || !reservationToken) {
+    if (!canonicalNumber) {
       showDialog({
-        title: 'Missing Reservation',
-        message: 'Your number reservation is missing or expired. Please select a number first.',
+        title: 'Phone number required',
+        message: 'Enter a valid phone number to create your account.',
         primaryAction: {
-          label: 'Select Number',
+          label: 'Enter Number',
           onPress: () => router.replace('/onboarding/number-selection'),
         },
       });
@@ -127,9 +129,8 @@ export default function ProfileSetupScreen() {
     try {
       // 1. Call POST /v1/auth/register (stores NO password on server or device)
       const res = await AuthApi.register({
-        number: reservedNumber,
+        number: canonicalNumber,
         password,
-        reservationToken,
         displayName: displayName.trim(),
         about: about.trim() || undefined,
         avatar: descriptor,
@@ -191,7 +192,7 @@ export default function ProfileSetupScreen() {
           <View style={[styles.numberBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Ionicons name="call-outline" size={16} color={colors.accent} style={{ marginRight: 6 }} />
             <AppText variant="subhead" weight="semibold">
-              Selected Number: {formatVoxoraNumber(reservedNumber)}
+              Phone number: {formatVoxoraNumber(phoneNumber)}
             </AppText>
           </View>
 

@@ -84,21 +84,15 @@ export const ERROR_MESSAGES: Record<string, string> = {
   SIGNED_IN_ELSEWHERE: 'You were signed out because this number signed in on another device.',
   ACCOUNT_LOCKED: 'Too many attempts. Please wait a few minutes before trying again.',
 
-  // Number Reservation & Registration
-  NUMBER_UNAVAILABLE: "That number isn't available. Please choose another one.",
-  NUMBER_TAKEN: "That number isn't available. Please choose another one.",
-  RESERVATION_EXPIRED: 'Your number reservation expired. Please pick a number to continue.',
-  INVALID_TOKEN: 'The number reservation token was invalid. Please select your number again.',
-  MISSING_RESERVATION_TOKEN: 'Please reserve a number before completing setup.',
-  DAILY_RESERVE_CAP_EXCEEDED: 'Daily reservation limit reached. Please try again tomorrow.',
-  ACTIVE_RESERVATION_CAP_EXCEEDED: 'You already have an active reservation. Please proceed with setup.',
+  // Registration
+  NUMBER_TAKEN: 'This phone number is already registered.',
 
   // Validation
   WEAK_PASSWORD: 'Password must be 8 to 128 characters and cannot be a common password.',
   INVALID_DISPLAY_NAME: 'Display name must be between 1 and 40 characters.',
   INVALID_ABOUT: 'About message must be 140 characters or fewer.',
   INVALID_AVATAR: 'Invalid avatar choice. Please select an icon or color.',
-  INVALID_PHONE_NUMBER: 'Please enter a valid 10-digit Voxora number.',
+  INVALID_PHONE_NUMBER: 'Please enter a valid 10-digit phone number.',
 
   // Storage & Media
   STORAGE_FULL: 'Your device storage is full. Free up space to continue receiving messages.',
@@ -159,7 +153,7 @@ function getDefaultMessageForKind(kind: AppErrorKind): string {
       return ERROR_MESSAGES.NOT_FOUND;
     case 'conflict':
     case 'unavailable':
-      return ERROR_MESSAGES.NUMBER_UNAVAILABLE;
+      return ERROR_MESSAGES.NUMBER_TAKEN;
     case 'storage_full':
       return ERROR_MESSAGES.STORAGE_FULL;
     case 'permission_denied':
@@ -296,28 +290,16 @@ export function normalizeError(err: unknown, context?: string): AppError {
   // 5. Number and conflict errors
   if (
     status === 409 ||
-    rawCode === 'NUMBER_UNAVAILABLE' ||
     rawCode === 'NUMBER_TAKEN' ||
     rawMsg.includes("isn't available") ||
     rawMsg.includes('already registered')
   ) {
-    return new AppError('Number unavailable', {
-      code: 'NUMBER_UNAVAILABLE',
+    return new AppError('Phone number already registered', {
+      code: 'NUMBER_TAKEN',
       kind: 'conflict',
-      userMessage: ERROR_MESSAGES.NUMBER_UNAVAILABLE,
+      userMessage: ERROR_MESSAGES.NUMBER_TAKEN,
       retryable: false,
       status: 409,
-      context,
-    });
-  }
-
-  if (rawCode === 'RESERVATION_EXPIRED') {
-    return new AppError('Reservation expired', {
-      code: 'RESERVATION_EXPIRED',
-      kind: 'conflict',
-      userMessage: ERROR_MESSAGES.RESERVATION_EXPIRED,
-      retryable: false,
-      status: 400,
       context,
     });
   }

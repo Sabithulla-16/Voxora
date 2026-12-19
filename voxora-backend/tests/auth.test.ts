@@ -11,41 +11,25 @@ describe('Authentication & Password Endpoints', () => {
 
   const validPassword = 'CorrectHorseBatteryStaple99!';
   const defaultDisplayName = 'Alice Smith';
+  let testNumberSequence = 0;
 
   beforeEach(async () => {
     db = new MemoryDatabase();
+    testNumberSequence = 0;
     lockoutService.reset();
     app = buildApp({ db, enableRateLimit: false, startCleanupJob: false });
     await app.ready();
   });
 
-  async function reserveTestNumber(input?: string): Promise<{ number: string; reservationToken: string }> {
-    if (input) {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/v1/numbers/reserve',
-        payload: { number: input },
-      });
-      const body = JSON.parse(res.payload);
-      return {
-        number: body.number,
-        reservationToken: body.reservationToken,
-      };
-    }
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/numbers/suggest?count=1',
-    });
-    const body = JSON.parse(res.payload);
+  function makeTestNumber(input?: string): { number: string } {
     return {
-      number: body.numbers[0],
-      reservationToken: body.items[0].reservationToken,
+      number: input || `+91 9876 ${String(500000 + ++testNumberSequence)}`,
     };
   }
 
   // 1. REGISTER
-  it('register: successfully registers a reserved number with Argon2id hash and profile', async () => {
-    const { number, reservationToken } = await reserveTestNumber();
+  it('register: accepts a user-entered phone number without a reservation token', async () => {
+    const { number } = makeTestNumber();
 
     const response = await app.inject({
       method: 'POST',
@@ -53,7 +37,6 @@ describe('Authentication & Password Endpoints', () => {
       payload: {
         number,
         password: validPassword,
-        reservationToken,
         displayName: 'Alice Wonderland',
         about: 'Available for messaging',
         avatar: { kind: 'initial', value: 'indigo' },
@@ -83,14 +66,13 @@ describe('Authentication & Password Endpoints', () => {
   // 2. WEAK PASSWORD REJECTED
   describe('Password policy validation', () => {
     it('rejects password shorter than 8 characters', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const res = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: 'short',
-          reservationToken,
           displayName: defaultDisplayName,
         },
       });
@@ -100,14 +82,13 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('rejects common passwords from the bundled list', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const res = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: 'password123',
-          reservationToken,
           displayName: defaultDisplayName,
         },
       });
@@ -117,14 +98,13 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('rejects password equal to phone number or digits', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const res = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: number,
-          reservationToken,
           displayName: defaultDisplayName,
         },
       });
@@ -137,14 +117,13 @@ describe('Authentication & Password Endpoints', () => {
   // 3. PROFILE VALIDATION ON REGISTER
   describe('Profile validation on register', () => {
     it('rejects empty or whitespace-only display name', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const res = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: '   ',
         },
       });
@@ -152,14 +131,13 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('rejects display name exceeding 40 characters', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const res = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: 'A'.repeat(45),
         },
       });
@@ -169,7 +147,7 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('sanitizes control characters and bidi overrides in display name', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       // Embed bidi override \u202E and control char \u0007
       const rawName = 'Bidi\u202E\u0007Name';
       const res = await app.inject({
@@ -178,7 +156,6 @@ describe('Authentication & Password Endpoints', () => {
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: rawName,
         },
       });
@@ -191,14 +168,13 @@ describe('Authentication & Password Endpoints', () => {
   // 4. LOGIN SUCCESS AND FAILURE
   describe('Login', () => {
     it('login success: returns tokens and profile', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: 'Bob Dylan',
           about: 'Musician',
         },
@@ -224,14 +200,13 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('login failure: rejects invalid password with generic 401 error', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: defaultDisplayName,
         },
       });
@@ -302,11 +277,11 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('successful login resets lockout', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        payload: { number, password: validPassword, reservationToken, displayName: defaultDisplayName },
+        payload: { number, password: validPassword, displayName: defaultDisplayName },
       });
 
       // 2 failed attempts
@@ -337,11 +312,11 @@ describe('Authentication & Password Endpoints', () => {
   // 6. OLD SESSION REVOKED AND SOCKET CLOSED ON NEW LOGIN
   describe('Session revocation on new login', () => {
     it('revokes previous refresh tokens on new login', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const regRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        payload: { number, password: validPassword, reservationToken, displayName: defaultDisplayName },
+        payload: { number, password: validPassword, displayName: defaultDisplayName },
       });
       const { refreshToken: device1RefreshToken } = JSON.parse(regRes.payload);
 
@@ -363,11 +338,11 @@ describe('Authentication & Password Endpoints', () => {
     });
 
     it('closes old device WebSocket with code 4003 on new login', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        payload: { number, password: validPassword, reservationToken, displayName: defaultDisplayName },
+        payload: { number, password: validPassword, displayName: defaultDisplayName },
       });
 
       // Simulate an active WebSocket for this user
@@ -409,11 +384,11 @@ describe('Authentication & Password Endpoints', () => {
   // 7. LOGOUT REMOVES PUSH TOKEN AND REVOKES SESSION
   describe('Logout', () => {
     it('POST /v1/auth/logout revokes session refresh token and removes FCM token in same call', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const regRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        payload: { number, password: validPassword, reservationToken, displayName: defaultDisplayName },
+        payload: { number, password: validPassword, displayName: defaultDisplayName },
       });
       const { accessToken, refreshToken } = JSON.parse(regRes.payload);
 
@@ -454,11 +429,11 @@ describe('Authentication & Password Endpoints', () => {
   // 8. PASSWORD CHANGE
   describe('Password Change (PUT /v1/auth/password)', () => {
     it('verifies current password, applies policy to new password, and revokes other sessions', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const regRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        payload: { number, password: validPassword, reservationToken, displayName: defaultDisplayName },
+        payload: { number, password: validPassword, displayName: defaultDisplayName },
       });
       const { accessToken, refreshToken: oldRefreshToken } = JSON.parse(regRes.payload);
 
@@ -529,14 +504,13 @@ describe('Authentication & Password Endpoints', () => {
   // 9. DELETED NUMBER CANNOT LOG IN OR RE-REGISTER
   describe('Deleted Account', () => {
     it('deleted number cannot log in or re-register, and profile fields are wiped', async () => {
-      const { number, reservationToken } = await reserveTestNumber();
+      const { number } = makeTestNumber();
       const regRes = await app.inject({
         method: 'POST',
         url: '/v1/auth/register',
         payload: {
           number,
           password: validPassword,
-          reservationToken,
           displayName: 'To Be Deleted',
           about: 'Goodbye world',
         },
@@ -572,12 +546,11 @@ describe('Authentication & Password Endpoints', () => {
         payload: {
           number,
           password: validPassword,
-          reservationToken: 'some_token',
           displayName: 'New Person',
         },
       });
       expect(reRegRes.statusCode).toBe(409);
-      expect(JSON.parse(reRegRes.payload).code).toBe('NUMBER_UNAVAILABLE');
+      expect(JSON.parse(reRegRes.payload).code).toBe('NUMBER_TAKEN');
     });
   });
 });

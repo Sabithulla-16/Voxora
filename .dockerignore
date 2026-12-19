@@ -1,0 +1,46 @@
+# Git & editor
+.git
+.gitignore
+.claude
+.github
+graphify-out
+
+# Dependencies & build caches
+node_modules
+*/node_modules
+*/*/node_modules
+.expo
+dist
+web-build
+*.tsbuildinfo
+
+# Mobile apps (not needed for backend image)
+android
+ios
+app
+assets
+src
+plugins
+scripts
+tests
+flutter_app
+docs
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+*service-account*.json
+google-services.json
+*.jks
+*.key
+*.pem
+*.p12
+
+# Local test dumps / screenshots / DBs
+/*.png
+/*.jpg
+/*.pdf
+/*.xml
+/*.db
+/*.db-*

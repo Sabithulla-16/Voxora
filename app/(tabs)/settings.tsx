@@ -61,7 +61,7 @@ export default function SettingsHomeScreen() {
     if (clean.length === 10) {
       return `+91 ${clean.slice(0, 4)} ${clean.slice(4, 7)} ${clean.slice(7)}`;
     }
-    return raw || '+91 8400 123456';
+    return raw || 'Phone number unavailable';
   }, [profile.phoneNumber]);
 
   const handleLogout = useCallback(async () => {

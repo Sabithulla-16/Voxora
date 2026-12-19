@@ -18,18 +18,20 @@ export default function RegistrationSuccessScreen() {
   const params = useLocalSearchParams<{ number?: string }>();
   const { colors, spacing, radii, isDark } = useTheme();
   const [copied, setCopied] = useState(false);
-  const [voxoraNumber, setVoxoraNumber] = useState(params.number || '+91 8400 123456');
+  const [sessionNumber, setSessionNumber] = useState('');
+  const voxoraNumber = params.number || sessionNumber;
 
   useEffect(() => {
-    if (params.number) {
-      setVoxoraNumber(params.number);
-    } else {
-      SecureSession.getSession().then((session) => {
-        if (session?.number) {
-          setVoxoraNumber(session.number);
-        }
-      });
-    }
+    if (params.number) return;
+
+    let isMounted = true;
+    SecureSession.getSession().then((session) => {
+      if (isMounted && session?.number) setSessionNumber(session.number);
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, [params.number]);
 
   const handleCopy = () => {
@@ -171,7 +173,7 @@ export default function RegistrationSuccessScreen() {
               align="center"
               style={{ marginTop: spacing.sm, maxWidth: 310, lineHeight: 22 }}
             >
-              Your Voxora number has been successfully registered. You're ready to start connecting with people.
+              Your phone number has been registered. You are ready to start connecting with people.
             </AppText>
           </View>
 
@@ -198,7 +200,7 @@ export default function RegistrationSuccessScreen() {
                 letterSpacing={1.2}
                 style={{ fontSize: 10 }}
               >
-                Your Voxora Number
+                Your Phone Number
               </AppText>
 
               

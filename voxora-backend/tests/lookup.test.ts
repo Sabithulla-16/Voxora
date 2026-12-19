@@ -17,14 +17,7 @@ describe('Number Lookup Endpoint (GET /v1/numbers/:number)', () => {
     app = buildApp({ db, enableRateLimit: false });
     await app.ready();
 
-    // Reserve and register a test number to have an authenticated user and an existing registered number
-    const reserveRes = await app.inject({
-      method: 'POST',
-      url: '/v1/numbers/reserve',
-      payload: { number: registeredNumber },
-    });
-    const reserveBody = JSON.parse(reserveRes.payload);
-
+    // Register a test phone number to have an authenticated user for lookup.
     const regRes = await app.inject({
       method: 'POST',
       url: '/v1/auth/register',
@@ -32,7 +25,6 @@ describe('Number Lookup Endpoint (GET /v1/numbers/:number)', () => {
         number: registeredNumber,
         password: 'ValidPassword123!',
         displayName: 'Registered User',
-        reservationToken: reserveBody.reservationToken,
       },
     });
 

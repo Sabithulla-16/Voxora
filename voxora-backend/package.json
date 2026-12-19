@@ -11,10 +11,12 @@
     "dev": "tsx watch src/server.ts",
     "prebuild": "npm run build --prefix ../packages/protocol && npm run build --prefix ../packages/shared",
     "build": "tsc",
+    "postbuild": "node -e \"const fs=require('fs');fs.mkdirSync('dist/db/migrations',{recursive:true});fs.cpSync('src/db/migrations','dist/db/migrations',{recursive:true});\"",
     "start": "node dist/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate": "tsx src/db/migrate.ts",
+    "migrate:prod": "node dist/db/migrate.js",
     "db:wipe": "tsx scripts/wipe-test-data.ts"
   },
   "dependencies": {

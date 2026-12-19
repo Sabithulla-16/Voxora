@@ -1,0 +1,8 @@
+# Replace api.example.com with your VM domain (must have DNS A record pointing to VM IP)
+# Caddy automatically provisions and renews Let's Encrypt TLS certificates
+# and proxies WebSocket upgrades (/v1/ws) out of the box.
+
+api.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:3000
+}

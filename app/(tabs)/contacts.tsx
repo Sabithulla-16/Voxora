@@ -305,7 +305,7 @@ export default function ContactsListScreen() {
             <Text style={[styles.stateSubtitle, { color: colors.secondary }]}>
               {searchQuery
                 ? 'Check spelling or search by another name or phone number.'
-                : 'Add someone using their Voxora number to start connecting.'}
+                : 'Add someone using their phone number to start connecting.'}
             </Text>
             {searchQuery ? (
               <TouchableOpacity

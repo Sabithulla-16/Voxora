@@ -1,11 +1,13 @@
 import React, { useMemo, useCallback } from 'react';
-import { Tabs, useSegments } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/theme';
 import { hapticFeedback } from '../../src/services/haptics';
 
 export default function TabsLayout() {
   const { colors, typography } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const screenOptions = useMemo(
     () => ({
@@ -19,16 +21,19 @@ export default function TabsLayout() {
         backgroundColor: colors.surface,
         borderTopColor: colors.border,
         borderTopWidth: 1,
-        height: 60,
-        paddingBottom: 8,
-        paddingTop: 8,
+        height: 58 + insets.bottom,
+        paddingBottom: insets.bottom,
+        paddingTop: 6,
+      },
+      tabBarItemStyle: {
+        minHeight: 48,
       },
       tabBarLabelStyle: {
         fontSize: typography.fontSize.caption,
         fontWeight: typography.fontWeight.medium,
       },
     }),
-    [colors, typography]
+    [colors, insets.bottom, typography]
   );
 
   const renderChatsIcon = useCallback(

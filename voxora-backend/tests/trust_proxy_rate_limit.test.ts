@@ -17,16 +17,16 @@ describe('Trust Proxy & Forwarded Client IP Rate Limiting', () => {
     await app.close();
   });
 
-  it('correctly keys rate limiter on forwarded client IP (x-forwarded-for)', async () => {
+  it('correctly keys the global rate limiter on the forwarded client IP', async () => {
     const clientA_IP = '203.0.113.195';
     const clientB_IP = '198.51.100.42';
 
-    // 1. Send requests from Client A until /v1/numbers/suggest rate limit (60) is exceeded
+    // Send requests from Client A until the global rate limit is exceeded.
     let clientAResponseCode = 200;
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 105; i++) {
       const res = await app.inject({
         method: 'GET',
-        url: '/v1/numbers/suggest?count=3',
+        url: '/health',
         headers: {
           'x-forwarded-for': clientA_IP,
         },
@@ -43,7 +43,7 @@ describe('Trust Proxy & Forwarded Client IP Rate Limiting', () => {
     // 2. Client A continues to be blocked
     const blockedResA = await app.inject({
       method: 'GET',
-      url: '/v1/numbers/suggest?count=3',
+      url: '/health',
       headers: {
         'x-forwarded-for': clientA_IP,
       },
@@ -53,15 +53,13 @@ describe('Trust Proxy & Forwarded Client IP Rate Limiting', () => {
     // 3. Client B with a different X-Forwarded-For must NOT be blocked and should succeed (200)
     const resB = await app.inject({
       method: 'GET',
-      url: '/v1/numbers/suggest?count=3',
+      url: '/health',
       headers: {
         'x-forwarded-for': clientB_IP,
       },
     });
     expect(resB.statusCode).toBe(200);
-    const bodyB = JSON.parse(resB.payload);
-    expect(bodyB.items).toBeDefined();
-    expect(bodyB.items.length).toBeGreaterThan(0);
+    expect(JSON.parse(resB.payload)).toEqual({ status: 'ok' });
   });
 
   it('GET /health returns cheap { status: "ok" } without database query', async () => {

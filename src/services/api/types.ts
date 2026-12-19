@@ -20,39 +20,9 @@ export class ApiError extends Error {
   }
 }
 
-export interface SuggestedNumberItem {
-  number: string;
-  reservationToken: string;
-  reservedUntil: string;
-}
-
-export interface SuggestNumbersResponse {
-  numbers: string[];
-  items?: SuggestedNumberItem[];
-  reservedUntil: string | null;
-}
-
-export type AvailableNumbersResponse = SuggestNumbersResponse;
-
-export interface ReserveNumberRequest {
-  number: string;
-}
-
-export interface ReserveNumberResponse {
-  number: string;
-  reservationToken: string;
-  expiresAt: string;
-}
-
-export interface ReleaseReservationRequest {
-  number: string;
-  reservationToken: string;
-}
-
 export interface RegisterRequest {
   number: string;
   password: string;
-  reservationToken: string;
   device?: {
     platform?: 'ios' | 'android' | 'web';
     deviceId?: string;

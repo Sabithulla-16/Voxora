@@ -36,14 +36,9 @@ describe('Media Transfer & Supabase Storage Backend', () => {
     await app.ready();
 
     // Register test users
-    await db.tryReserveCandidate(userA, 'hashA', 10);
-    await db.registerNumber(userA, 'secret_hash_A', 'hashA');
-
-    await db.tryReserveCandidate(userB, 'hashB', 10);
-    await db.registerNumber(userB, 'secret_hash_B', 'hashB');
-
-    await db.tryReserveCandidate(userC, 'hashC', 10);
-    await db.registerNumber(userC, 'secret_hash_C', 'hashC');
+    await db.registerNumber(userA, 'secret_hash_A');
+    await db.registerNumber(userB, 'secret_hash_B');
+    await db.registerNumber(userC, 'secret_hash_C');
 
     tokenA = authService.generateAccessToken(userA);
     tokenB = authService.generateAccessToken(userB);

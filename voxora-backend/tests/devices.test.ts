@@ -9,21 +9,17 @@ describe('Device Endpoints', () => {
 
   const validPassword = 'StrongPassword123!';
   const testFcmToken = 'fcm_mock_token_abcdef1234567890_test_device_key';
+  let numberSequence = 0;
 
   beforeEach(async () => {
     db = new MemoryDatabase();
+    numberSequence = 0;
     app = buildApp({ db, enableRateLimit: false });
     await app.ready();
   });
 
   async function registerAndGetToken(): Promise<{ number: string; accessToken: string }> {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/numbers/available?count=1',
-    });
-    const data = JSON.parse(res.payload);
-    const number = data.numbers[0];
-    const reservationToken = data.items[0].reservationToken;
+    const number = `+91 9876 ${String(500000 + ++numberSequence)}`;
 
     const regRes = await app.inject({
       method: 'POST',
@@ -31,7 +27,6 @@ describe('Device Endpoints', () => {
       payload: {
         number,
         password: validPassword,
-        reservationToken,
         displayName: 'Test User',
       },
     });

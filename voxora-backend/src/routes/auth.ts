@@ -33,13 +33,12 @@ export function createAuthRoutes(
           });
         }
 
-        const { number, password, reservationToken, device, displayName, about, avatar } = parseResult.data;
+        const { number, password, device, displayName, about, avatar } = parseResult.data;
 
         try {
           const result = await numberService.register({
             number,
             password,
-            reservationToken,
             device,
             displayName,
             about,
@@ -47,39 +46,24 @@ export function createAuthRoutes(
           });
           return reply.status(201).send(result);
         } catch (err: any) {
-          if (err.name === 'WEAK_PASSWORD' || err.name === 'INVALID_DISPLAY_NAME' || err.name === 'INVALID_ABOUT' || err.name === 'INVALID_AVATAR') {
+          if (
+            err.name === 'INVALID_PHONE_NUMBER' ||
+            err.name === 'WEAK_PASSWORD' ||
+            err.name === 'INVALID_DISPLAY_NAME' ||
+            err.name === 'INVALID_ABOUT' ||
+            err.name === 'INVALID_AVATAR'
+          ) {
             return reply.status(400).send({
               error: 'Bad Request',
               code: err.name,
               message: err.message,
             });
           }
-          if (err.name === 'NUMBER_UNAVAILABLE' || err.name === 'NUMBER_TAKEN') {
+          if (err.name === 'NUMBER_TAKEN') {
             return reply.status(409).send({
               error: 'Conflict',
-              code: 'NUMBER_UNAVAILABLE',
-              message: "That number isn't available",
-            });
-          }
-          if (err.name === 'RESERVATION_EXPIRED') {
-            return reply.status(400).send({
-              error: 'Bad Request',
-              code: 'RESERVATION_EXPIRED',
-              message: 'Number reservation has expired or is invalid. Please select a number again.',
-            });
-          }
-          if (err.name === 'INVALID_TOKEN') {
-            return reply.status(400).send({
-              error: 'Bad Request',
-              code: 'INVALID_TOKEN',
-              message: 'Invalid reservation token for this number',
-            });
-          }
-          if (err.name === 'MISSING_RESERVATION_TOKEN') {
-            return reply.status(400).send({
-              error: 'Bad Request',
-              code: 'MISSING_RESERVATION_TOKEN',
-              message: 'Reservation token is required for registration',
+              code: 'NUMBER_TAKEN',
+              message: 'This phone number is already registered.',
             });
           }
 

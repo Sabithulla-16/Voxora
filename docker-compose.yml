@@ -1,0 +1,44 @@
+services:
+  voxora-backend:
+    build:
+      context: .
+      dockerfile: voxora-backend/Dockerfile
+    container_name: voxora-backend
+    restart: unless-stopped
+    env_file:
+      - ./voxora-backend/.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: ${PORT:-3000}
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    # Uncomment if you mount firebase-service-account.json instead of base64 env var:
+    # volumes:
+    #   - ./voxora-backend/firebase-service-account.json:/app/voxora-backend/firebase-service-account.json:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Optional self-hosted PostgreSQL (only started with: docker compose --profile with-db up -d)
+  postgres:
+    profiles: ["with-db"]
+    image: postgres:16-alpine
+    container_name: voxora-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-voxora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voxora_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-voxora}
+    volumes:
+      - voxora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voxora} -d ${POSTGRES_DB:-voxora}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  voxora_pgdata:

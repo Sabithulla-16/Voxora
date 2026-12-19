@@ -1,21 +1,6 @@
 import { z } from 'zod';
 import { ALLOWED_AVATAR_COLORS, ALLOWED_AVATAR_PRESETS } from '@voxora/shared';
 
-export const AvailableNumbersQuerySchema = z.object({
-  count: z.coerce.number().int().min(1).max(20).default(6),
-});
-
-export const SuggestNumbersQuerySchema = AvailableNumbersQuerySchema;
-
-export const ReserveNumberBodySchema = z.object({
-  number: z.string().trim().min(5, 'Invalid number format').max(32),
-});
-
-export const ReleaseReservationBodySchema = z.object({
-  number: z.string().trim().min(5, 'Invalid number format').max(32),
-  reservationToken: z.string().min(1, 'Reservation token is required'),
-});
-
 export const AvatarDescriptorSchema = z.object({
   kind: z.enum(['initial', 'preset']),
   value: z.string().min(1).max(64),
@@ -34,7 +19,6 @@ export const AvatarDescriptorSchema = z.object({
 export const RegisterBodySchema = z.object({
   number: z.string().trim().min(5, 'Invalid number format').max(32),
   password: z.string().min(1, 'Password is required').max(128),
-  reservationToken: z.string().min(1, 'Reservation token is required'),
   device: z.any().optional(),
   displayName: z.string().min(1, 'Display name is required'),
   about: z.string().max(140, 'About text cannot exceed 140 characters').optional().default(''),
@@ -84,10 +68,6 @@ export const MediaIdParamSchema = z.object({
   id: z.string().uuid('Invalid media UUID'),
 });
 
-export type AvailableNumbersQuery = z.infer<typeof AvailableNumbersQuerySchema>;
-export type SuggestNumbersQuery = z.infer<typeof SuggestNumbersQuerySchema>;
-export type ReserveNumberBody = z.infer<typeof ReserveNumberBodySchema>;
-export type ReleaseReservationBody = z.infer<typeof ReleaseReservationBodySchema>;
 export type RegisterBody = z.infer<typeof RegisterBodySchema>;
 export type LoginBody = z.infer<typeof LoginBodySchema>;
 export type UpdatePasswordBody = z.infer<typeof UpdatePasswordBodySchema>;

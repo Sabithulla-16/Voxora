@@ -1,0 +1,17 @@
+[Unit]
+Description=Voxora Backend Service
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/voxora/voxora-backend
+EnvironmentFile=/opt/voxora/voxora-backend/.env
+ExecStart=/usr/bin/node dist/server.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

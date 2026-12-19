@@ -82,7 +82,6 @@ export interface UserProfile {
 export interface RegisterNumberParams {
   number: string;
   passwordHash: string;
-  tokenHash?: string;
   displayName?: string;
   about?: string;
   avatarKind?: 'initial' | 'preset';
@@ -115,18 +114,12 @@ export interface CreateMediaBlobParams {
 
 export interface IDatabase {
   // Numbers
-  reserveAvailableNumbers(count: number, durationMinutes: number): Promise<{ number: string; reserved_until: Date }[]>;
-  tryReserveNumber(number: string, tokenHash: string, durationMinutes: number, ip?: string): Promise<{ success: boolean; reservedUntil: Date }>;
-  tryReserveCandidate(number: string, tokenHash: string, durationMinutes: number, ip?: string): Promise<{ success: boolean; reservedUntil: Date }>;
-  releaseReservation(number: string, tokenHash: string): Promise<boolean>;
   cleanupExpiredReservations(): Promise<number>;
-  countActiveReservationsByIp(ip: string): Promise<number>;
   getNumber(number: string): Promise<VoxNumberRow | null>;
   registerNumber(
     numberOrParams: string | RegisterNumberParams,
-    secretHash?: string,
-    tokenHash?: string
-  ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }>;
+    secretHash?: string
+  ): Promise<{ success: boolean; reason?: 'NUMBER_TAKEN' }>;
   updatePassword(number: string, passwordHash: string): Promise<boolean>;
   updateFcmToken(number: string, fcmToken: string | null): Promise<boolean>;
   updateLastSeen(number: string, date?: Date): Promise<void>;
@@ -202,119 +195,11 @@ export class PostgresDatabase implements IDatabase {
     });
   }
 
-  async reserveAvailableNumbers(count: number, durationMinutes: number): Promise<{ number: string; reserved_until: Date }[]> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      const query = `
-        WITH candidates AS (
-          SELECT number
-          FROM vox_numbers
-          WHERE status = 'available'
-             OR (status = 'reserved' AND reserved_until < NOW())
-          ORDER BY created_at ASC, number ASC
-          LIMIT $1
-          FOR UPDATE SKIP LOCKED
-        )
-        UPDATE vox_numbers
-        SET status = 'reserved',
-            reserved_until = NOW() + ($2 || ' minutes')::INTERVAL
-        FROM candidates
-        WHERE vox_numbers.number = candidates.number
-        RETURNING vox_numbers.number, vox_numbers.reserved_until;
-      `;
-      const result = await client.query(query, [count, durationMinutes]);
-
-      await client.query('COMMIT');
-      return result.rows.map((row) => ({
-        number: row.number,
-        reserved_until: new Date(row.reserved_until),
-      }));
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
-  async tryReserveNumber(
-    number: string,
-    tokenHash: string,
-    durationMinutes: number,
-    ip?: string
-  ): Promise<{ success: boolean; reservedUntil: Date }> {
-    const query = `
-      INSERT INTO vox_numbers (number, status, reserved_until, reservation_token_hash, reserved_by_ip)
-      VALUES ($1, 'reserved', NOW() + ($2 || ' minutes')::INTERVAL, $3, $4)
-      ON CONFLICT (number) DO UPDATE
-      SET status = 'reserved',
-          reserved_until = NOW() + ($2 || ' minutes')::INTERVAL,
-          reservation_token_hash = $3,
-          reserved_by_ip = $4
-      WHERE vox_numbers.status = 'reserved' AND vox_numbers.reserved_until < NOW()
-      RETURNING number, reserved_until;
-    `;
-    const result = await this.pool.query(query, [number, durationMinutes, tokenHash, ip || null]);
-    if (result.rows.length === 0) {
-      return { success: false, reservedUntil: new Date() };
-    }
-    return {
-      success: true,
-      reservedUntil: new Date(result.rows[0].reserved_until),
-    };
-  }
-
-  async tryReserveCandidate(
-    number: string,
-    tokenHash: string,
-    durationMinutes: number,
-    ip?: string
-  ): Promise<{ success: boolean; reservedUntil: Date }> {
-    const query = `
-      INSERT INTO vox_numbers (number, status, reserved_until, reservation_token_hash, reserved_by_ip)
-      VALUES ($1, 'reserved', NOW() + ($2 || ' minutes')::INTERVAL, $3, $4)
-      ON CONFLICT DO NOTHING
-      RETURNING number, reserved_until;
-    `;
-    const result = await this.pool.query(query, [number, durationMinutes, tokenHash, ip || null]);
-    if (result.rows.length === 0) {
-      return { success: false, reservedUntil: new Date() };
-    }
-    return {
-      success: true,
-      reservedUntil: new Date(result.rows[0].reserved_until),
-    };
-  }
-
-  async releaseReservation(number: string, tokenHash: string): Promise<boolean> {
-    const clean = number.replace(/\D/g, '');
-    const clean10 = clean.length >= 10 ? clean.slice(-10) : clean;
-    const result = await this.pool.query(
-      `DELETE FROM vox_numbers 
-       WHERE (number = $1 OR RIGHT(regexp_replace(number, '[^0-9]', '', 'g'), 10) = $2)
-         AND status = 'reserved'
-         AND reservation_token_hash = $3`,
-      [number, clean10, tokenHash]
-    );
-    return (result.rowCount ?? 0) > 0;
-  }
-
   async cleanupExpiredReservations(): Promise<number> {
     const result = await this.pool.query(
       `DELETE FROM vox_numbers WHERE status = 'reserved' AND reserved_until < NOW()`
     );
     return result.rowCount ?? 0;
-  }
-
-  async countActiveReservationsByIp(ip: string): Promise<number> {
-    const result = await this.pool.query(
-      `SELECT COUNT(*)::int as count FROM vox_numbers 
-       WHERE reserved_by_ip = $1 AND status = 'reserved' AND reserved_until > NOW()`,
-      [ip]
-    );
-    return Number(result.rows[0]?.count ?? 0);
   }
 
   async getNumber(number: string): Promise<VoxNumberRow | null> {
@@ -354,23 +239,20 @@ export class PostgresDatabase implements IDatabase {
 
   async registerNumber(
     numberOrParams: string | RegisterNumberParams,
-    secretHash?: string,
-    tokenHash?: string
-  ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }> {
+    secretHash?: string
+  ): Promise<{ success: boolean; reason?: 'NUMBER_TAKEN' }> {
     const params: RegisterNumberParams =
       typeof numberOrParams === 'object'
         ? numberOrParams
         : {
             number: numberOrParams,
             passwordHash: secretHash!,
-            tokenHash,
             displayName: numberOrParams,
           };
 
     const {
       number,
       passwordHash,
-      tokenHash: actualTokenHash,
       displayName = 'Voxora User',
       about = '',
       avatarKind = 'initial',
@@ -385,7 +267,7 @@ export class PostgresDatabase implements IDatabase {
       const clean10 = clean.length >= 10 ? clean.slice(-10) : clean;
 
       const selectResult = await client.query(
-        `SELECT number, status, reserved_until, reservation_token_hash 
+        `SELECT number, status
          FROM vox_numbers 
          WHERE number = $1 
             OR RIGHT(regexp_replace(number, '[^0-9]', '', 'g'), 10) = $2
@@ -394,69 +276,57 @@ export class PostgresDatabase implements IDatabase {
       );
 
       if (selectResult.rows.length === 0) {
-        if (!actualTokenHash) {
-          await client.query(
-            `INSERT INTO vox_numbers (number, status, password_hash, display_name, about, avatar_kind, avatar_value, profile_updated_at, created_at, last_seen, discoverable)
-             VALUES ($1, 'taken', $2, $3, $4, $5, $6, NOW(), NOW(), NOW(), true)`,
-            [number, passwordHash, displayName, about, avatarKind, avatarValue]
-          );
-          await client.query(
-            `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
-             VALUES ($1, 'everyone', 'everyone', true, true, 'everyone')
-             ON CONFLICT (number) DO NOTHING`,
-            [number]
-          );
-          await client.query('COMMIT');
-          return { success: true };
+        const inserted = await client.query(
+          `INSERT INTO vox_numbers (number, status, password_hash, display_name, about, avatar_kind, avatar_value, profile_updated_at, created_at, last_seen, discoverable)
+           VALUES ($1, 'taken', $2, $3, $4, $5, $6, NOW(), NOW(), NOW(), true)
+           ON CONFLICT DO NOTHING
+           RETURNING number`,
+          [number, passwordHash, displayName, about, avatarKind, avatarValue]
+        );
+        if (inserted.rowCount === 0) {
+          await client.query('ROLLBACK');
+          return { success: false, reason: 'NUMBER_TAKEN' };
         }
-        await client.query('ROLLBACK');
-        return { success: false, reason: 'NUMBER_TAKEN' };
+      } else {
+        const row = selectResult.rows[0];
+        if (row.status === 'taken' || row.status === 'retired') {
+          await client.query('ROLLBACK');
+          return { success: false, reason: 'NUMBER_TAKEN' };
+        }
+
+        await client.query(
+          `UPDATE vox_numbers
+           SET status = 'taken',
+               password_hash = $1,
+               display_name = $2,
+               about = $3,
+               avatar_kind = $4,
+               avatar_value = $5,
+               profile_updated_at = NOW(),
+               reserved_until = NULL,
+               reservation_token_hash = NULL,
+               reserved_by_ip = NULL,
+               last_seen = NOW()
+           WHERE number = $6`,
+          [passwordHash, displayName, about, avatarKind, avatarValue, row.number]
+        );
       }
 
-      const row = selectResult.rows[0];
-      if (row.status === 'taken' || row.status === 'retired') {
-        await client.query('ROLLBACK');
-        return { success: false, reason: 'NUMBER_TAKEN' };
-      }
-
-      const now = new Date();
-      if (row.status !== 'reserved' || !row.reserved_until || new Date(row.reserved_until) <= now) {
-        await client.query('ROLLBACK');
-        return { success: false, reason: 'RESERVATION_EXPIRED' };
-      }
-
-      if (actualTokenHash && row.reservation_token_hash !== actualTokenHash) {
-        await client.query('ROLLBACK');
-        return { success: false, reason: 'INVALID_TOKEN' };
-      }
-
-      await client.query(
-        `UPDATE vox_numbers 
-         SET status = 'taken', 
-             password_hash = $1, 
-             display_name = $2,
-             about = $3,
-             avatar_kind = $4,
-             avatar_value = $5,
-             profile_updated_at = NOW(),
-             reserved_until = NULL, 
-             reservation_token_hash = NULL,
-             last_seen = NOW() 
-         WHERE number = $6`,
-        [passwordHash, displayName, about, avatarKind, avatarValue, row.number]
-      );
-
+      const registeredNumber = selectResult.rows[0]?.number || number;
       await client.query(
         `INSERT INTO privacy_settings (number, last_seen_visibility, online_visibility, typing_enabled, discoverable, profile_visibility)
          VALUES ($1, 'everyone', 'everyone', true, true, 'everyone')
          ON CONFLICT (number) DO NOTHING`,
-        [row.number]
+        [registeredNumber]
       );
 
       await client.query('COMMIT');
       return { success: true };
     } catch (err) {
       await client.query('ROLLBACK');
+      if ((err as { code?: string }).code === '23505') {
+        return { success: false, reason: 'NUMBER_TAKEN' };
+      }
       throw err;
     } finally {
       client.release();
@@ -1153,92 +1023,6 @@ export class MemoryDatabase implements IDatabase {
     return null;
   }
 
-  async tryReserveNumber(
-    number: string,
-    tokenHash: string,
-    durationMinutes: number,
-    ip?: string
-  ): Promise<{ success: boolean; reservedUntil: Date }> {
-    const key = this.findRowKey(number);
-    const now = new Date();
-    const reservedUntil = new Date(Date.now() + durationMinutes * 60 * 1000);
-
-    if (!key) {
-      this.numbers.set(number, {
-        number,
-        secret_hash: null,
-        fcm_token: null,
-        status: 'reserved',
-        reserved_until: reservedUntil,
-        reservation_token_hash: tokenHash,
-        reserved_by_ip: ip || null,
-        created_at: now,
-        last_seen: now,
-        discoverable: true,
-      });
-      return { success: true, reservedUntil };
-    }
-
-    const row = this.numbers.get(key)!;
-    if (row.status === 'reserved' && row.reserved_until !== null && row.reserved_until < now) {
-      row.status = 'reserved';
-      row.reserved_until = reservedUntil;
-      row.reservation_token_hash = tokenHash;
-      row.reserved_by_ip = ip || null;
-      return { success: true, reservedUntil };
-    }
-
-    return { success: false, reservedUntil };
-  }
-
-  async tryReserveCandidate(
-    number: string,
-    tokenHash: string,
-    durationMinutes: number,
-    ip?: string
-  ): Promise<{ success: boolean; reservedUntil: Date }> {
-    const key = this.findRowKey(number);
-    const now = new Date();
-    const reservedUntil = new Date(Date.now() + durationMinutes * 60 * 1000);
-
-    if (key) {
-      const row = this.numbers.get(key)!;
-      if (row.status === 'reserved' && row.reserved_until !== null && row.reserved_until < now) {
-        row.status = 'reserved';
-        row.reserved_until = reservedUntil;
-        row.reservation_token_hash = tokenHash;
-        row.reserved_by_ip = ip || null;
-        return { success: true, reservedUntil };
-      }
-      return { success: false, reservedUntil: new Date() };
-    }
-
-    this.numbers.set(number, {
-      number,
-      secret_hash: null,
-      fcm_token: null,
-      status: 'reserved',
-      reserved_until: reservedUntil,
-      reservation_token_hash: tokenHash,
-      reserved_by_ip: ip || null,
-      created_at: now,
-      last_seen: now,
-      discoverable: true,
-    });
-    return { success: true, reservedUntil };
-  }
-
-  async releaseReservation(number: string, tokenHash: string): Promise<boolean> {
-    const key = this.findRowKey(number);
-    if (!key) return false;
-    const row = this.numbers.get(key)!;
-    if (row.status === 'reserved' && row.reservation_token_hash === tokenHash) {
-      this.numbers.delete(key);
-      return true;
-    }
-    return false;
-  }
-
   async cleanupExpiredReservations(): Promise<number> {
     const now = new Date();
     let count = 0;
@@ -1249,72 +1033,6 @@ export class MemoryDatabase implements IDatabase {
       }
     }
     return count;
-  }
-
-  expireReservationForTest(number: string, expiredAt = new Date(Date.now() - 60000)): void {
-    const key = this.findRowKey(number);
-    if (key) {
-      const row = this.numbers.get(key);
-      if (row) {
-        row.reserved_until = expiredAt;
-      }
-    }
-  }
-
-  setNumberStatusForTest(number: string, status: 'reserved' | 'taken' | 'retired'): void {
-    const key = this.findRowKey(number);
-    if (key) {
-      const row = this.numbers.get(key);
-      if (row) {
-        row.status = status;
-        if (status === 'retired') {
-          row.secret_hash = null;
-          row.fcm_token = null;
-          row.reserved_until = null;
-          row.reservation_token_hash = null;
-          row.discoverable = false;
-        }
-      }
-    } else {
-      this.numbers.set(number, {
-        number,
-        secret_hash: null,
-        fcm_token: null,
-        status,
-        reserved_until: null,
-        reservation_token_hash: null,
-        reserved_by_ip: null,
-        created_at: new Date(),
-        last_seen: new Date(),
-        discoverable: status !== 'retired',
-      });
-    }
-  }
-
-  async countActiveReservationsByIp(ip: string): Promise<number> {
-    const now = new Date();
-    let count = 0;
-    for (const row of this.numbers.values()) {
-      if (row.reserved_by_ip === ip && row.status === 'reserved' && row.reserved_until !== null && row.reserved_until > now) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  async reserveAvailableNumbers(count: number, durationMinutes: number): Promise<{ number: string; reserved_until: Date }[]> {
-    const result: { number: string; reserved_until: Date }[] = [];
-    let suffix = 123456;
-    const reservedUntil = new Date(Date.now() + durationMinutes * 60 * 1000);
-    while (result.length < count && suffix < 999999) {
-      const candidate = `+91 8400 ${suffix}`;
-      const res = await this.tryReserveCandidate(candidate, 'legacy_mock_token_hash', durationMinutes);
-      if (res.success) {
-        result.push({ number: candidate, reserved_until: reservedUntil });
-      }
-      suffix++;
-    }
-    return result;
   }
 
   async getNumber(number: string): Promise<VoxNumberRow | null> {
@@ -1343,23 +1061,20 @@ export class MemoryDatabase implements IDatabase {
 
   async registerNumber(
     numberOrParams: string | RegisterNumberParams,
-    secretHash?: string,
-    tokenHash?: string
-  ): Promise<{ success: boolean; reason?: 'INVALID_TOKEN' | 'RESERVATION_EXPIRED' | 'NUMBER_TAKEN' }> {
+    secretHash?: string
+  ): Promise<{ success: boolean; reason?: 'NUMBER_TAKEN' }> {
     const params: RegisterNumberParams =
       typeof numberOrParams === 'object'
         ? numberOrParams
         : {
             number: numberOrParams,
             passwordHash: secretHash!,
-            tokenHash,
             displayName: numberOrParams,
           };
 
     const {
       number,
       passwordHash,
-      tokenHash: actualTokenHash,
       displayName = 'Voxora User',
       about = '',
       avatarKind = 'initial',
@@ -1370,48 +1085,37 @@ export class MemoryDatabase implements IDatabase {
     const now = new Date();
 
     if (!key) {
-      if (!actualTokenHash) {
-        this.numbers.set(number, {
-          number,
-          password_hash: passwordHash,
-          secret_hash: null,
-          fcm_token: null,
-          status: 'taken',
-          reserved_until: null,
-          reservation_token_hash: null,
-          created_at: now,
-          last_seen: now,
-          discoverable: true,
-          display_name: displayName,
-          about,
-          avatar_kind: avatarKind,
-          avatar_value: avatarValue,
-          profile_updated_at: now,
-        });
-        this.privacySettings.set(number, {
-          number,
-          last_seen_visibility: 'everyone',
-          online_visibility: 'everyone',
-          typing_enabled: true,
-          discoverable: true,
-          profile_visibility: 'everyone',
-        });
-        return { success: true };
-      }
-      return { success: false, reason: 'NUMBER_TAKEN' };
+      this.numbers.set(number, {
+        number,
+        password_hash: passwordHash,
+        secret_hash: null,
+        fcm_token: null,
+        status: 'taken',
+        reserved_until: null,
+        reservation_token_hash: null,
+        created_at: now,
+        last_seen: now,
+        discoverable: true,
+        display_name: displayName,
+        about,
+        avatar_kind: avatarKind,
+        avatar_value: avatarValue,
+        profile_updated_at: now,
+      });
+      this.privacySettings.set(number, {
+        number,
+        last_seen_visibility: 'everyone',
+        online_visibility: 'everyone',
+        typing_enabled: true,
+        discoverable: true,
+        profile_visibility: 'everyone',
+      });
+      return { success: true };
     }
 
     const row = this.numbers.get(key)!;
     if (row.status === 'taken' || row.status === 'retired') {
       return { success: false, reason: 'NUMBER_TAKEN' };
-    }
-
-    if (row.status !== 'reserved' || !row.reserved_until || row.reserved_until <= now) {
-      return { success: false, reason: 'RESERVATION_EXPIRED' };
-    }
-
-    if (actualTokenHash && row.reservation_token_hash !== actualTokenHash) {
-      return { success: false, reason: 'INVALID_TOKEN' };
     }
 
     row.status = 'taken';
@@ -1423,6 +1127,7 @@ export class MemoryDatabase implements IDatabase {
     row.profile_updated_at = now;
     row.reserved_until = null;
     row.reservation_token_hash = null;
+    row.reserved_by_ip = null;
     row.last_seen = now;
 
     if (!this.privacySettings.has(row.number)) {
