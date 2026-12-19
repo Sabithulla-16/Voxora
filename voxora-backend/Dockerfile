@@ -1,5 +1,5 @@
 # --- Build stage ---
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 WORKDIR /app
 
@@ -8,9 +8,9 @@ COPY packages/protocol/package*.json ./packages/protocol/
 COPY packages/shared/package*.json ./packages/shared/
 COPY voxora-backend/package*.json ./voxora-backend/
 
-RUN npm --prefix packages/protocol ci --include=dev \
-  && npm --prefix packages/shared ci --include=dev \
-  && npm --prefix voxora-backend ci --include=dev
+RUN npm --prefix packages/protocol install --include=dev --no-audit --no-fund \
+  && npm --prefix packages/shared install --include=dev --no-audit --no-fund \
+  && npm --prefix voxora-backend ci --include=dev --no-audit --no-fund
 
 # Copy sources
 COPY packages/protocol ./packages/protocol
@@ -26,7 +26,7 @@ RUN npm --prefix packages/protocol run build \
   && cp -r voxora-backend/src/db/migrations/. voxora-backend/dist/db/migrations/
 
 # --- Runtime stage ---
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -45,6 +45,7 @@ RUN npm --prefix voxora-backend ci --omit=dev && npm cache clean --force
 
 # Copy built artifacts (no TypeScript source needed at runtime)
 COPY --from=builder /app/packages/protocol/dist ./packages/protocol/dist
+COPY --from=builder /app/packages/protocol/node_modules ./packages/protocol/node_modules
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder /app/voxora-backend/dist ./voxora-backend/dist
 
