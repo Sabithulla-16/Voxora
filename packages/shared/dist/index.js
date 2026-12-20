@@ -193,6 +193,9 @@ export function isValidAvatarDescriptor(avatar) {
     if (avatar.kind === 'preset') {
         return ALLOWED_AVATAR_PRESETS.includes(avatar.value);
     }
+    if (avatar.kind === 'photo') {
+        return typeof avatar.value === 'string' && avatar.value.length > 0 && avatar.value.length <= 256;
+    }
     return false;
 }
 export const DEFAULT_AVATAR = {

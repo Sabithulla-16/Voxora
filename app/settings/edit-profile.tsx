@@ -184,7 +184,7 @@ export default function EditProfileScreen() {
         displayName: trimmedName,
         about: about.trim(),
         avatarUri: effectiveAvatarUri,
-        avatarKind: descriptor.kind,
+        avatarKind: descriptor.kind === 'photo' ? 'initial' : descriptor.kind,
         avatarValue: descriptor.value,
       });
 

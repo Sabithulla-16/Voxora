@@ -453,7 +453,7 @@ class CallManager {
           if (lookup?.profile?.displayName) {
             remoteName = lookup.profile.displayName;
             if (!remoteAvatar && lookup.profile.avatar) {
-              remoteAvatarKind = lookup.profile.avatar.kind;
+              remoteAvatarKind = lookup.profile.avatar.kind === 'photo' ? 'initial' : lookup.profile.avatar.kind;
               remoteAvatarValue = lookup.profile.avatar.value;
             }
           }

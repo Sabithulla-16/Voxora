@@ -2,14 +2,17 @@ import { z } from 'zod';
 import { ALLOWED_AVATAR_COLORS, ALLOWED_AVATAR_PRESETS } from '@voxora/shared';
 
 export const AvatarDescriptorSchema = z.object({
-  kind: z.enum(['initial', 'preset']),
-  value: z.string().min(1).max(64),
+  kind: z.enum(['initial', 'preset', 'photo']),
+  value: z.string().min(1).max(256),
 }).refine((avatar) => {
   if (avatar.kind === 'initial') {
     return (ALLOWED_AVATAR_COLORS as readonly string[]).includes(avatar.value);
   }
   if (avatar.kind === 'preset') {
     return (ALLOWED_AVATAR_PRESETS as readonly string[]).includes(avatar.value);
+  }
+  if (avatar.kind === 'photo') {
+    return avatar.value.startsWith('/v1/profile/avatar/') || /^https?:\/\//.test(avatar.value);
   }
   return false;
 }, {

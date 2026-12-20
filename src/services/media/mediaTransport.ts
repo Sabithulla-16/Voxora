@@ -1,5 +1,6 @@
 import { Image } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as MediaLibrary from 'expo-media-library';
 import * as Crypto from 'expo-crypto';
 import { AESEncryptionKey, AESSealedData, aesEncryptAsync, aesDecryptAsync } from 'expo-crypto';
 import { apiClient } from '../api/client';
@@ -1038,6 +1039,23 @@ class MediaTransport {
         errorReason: null,
       });
       logStage('RECEIVER', 'attachments row marked downloaded');
+
+      // 6b. Auto-save photos/videos to device gallery when enabled in Settings
+      try {
+        const mime = (attachment.mime || '').toLowerCase();
+        if (attachment.kind === 'image' || mime.startsWith('image/') || mime.startsWith('video/')) {
+          const mediaSettings = await settingsRepository.getMediaSettings();
+          if (mediaSettings.saveToGallery) {
+            const permission = await MediaLibrary.getPermissionsAsync(true);
+            if (permission.granted) {
+              await MediaLibrary.saveToLibraryAsync(finalLocalPath);
+              logStage('RECEIVER', 'auto-saved to gallery');
+            }
+          }
+        }
+      } catch (galleryErr: any) {
+        console.warn('[MediaTransport] Auto-save to gallery warning:', galleryErr?.message || galleryErr);
+      }
 
       // 7. Acknowledge download to server ONLY AFTER file is saved and row is marked
       const tAck = Date.now();

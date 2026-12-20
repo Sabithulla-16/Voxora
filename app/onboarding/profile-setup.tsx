@@ -140,7 +140,7 @@ export default function ProfileSetupScreen() {
       const scope = await accountLifecycle.openAccount(res.number, res, {
         displayName: displayName.trim(),
         about: about.trim() || undefined,
-        avatarKind: descriptor.kind,
+        avatarKind: descriptor.kind === 'photo' ? 'initial' : descriptor.kind,
         avatarValue: descriptor.value,
       });
 

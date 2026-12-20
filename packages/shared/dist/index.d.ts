@@ -58,7 +58,7 @@ export type AvatarColorId = (typeof ALLOWED_AVATAR_COLORS)[number];
 export declare const ALLOWED_AVATAR_PRESETS: readonly ["preset_1", "preset_2", "preset_3", "preset_4", "preset_5", "preset_6", "preset_7", "preset_8"];
 export type AvatarPresetId = (typeof ALLOWED_AVATAR_PRESETS)[number];
 export interface AvatarDescriptor {
-    kind: 'initial' | 'preset';
+    kind: 'initial' | 'preset' | 'photo';
     value: string;
 }
 export declare function isValidAvatarDescriptor(avatar: any): avatar is AvatarDescriptor;

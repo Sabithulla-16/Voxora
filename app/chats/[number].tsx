@@ -1969,7 +1969,8 @@ export default function IndividualChatScreen() {
     <Screen edges={['top', 'left', 'right']} keyboardAvoiding={false}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'android' ? insets.top : 0}
       >
         {/* ----------------------------------------------------------- */}
         {/* COMPACT CHAT HEADER                                         */}
@@ -2093,7 +2094,6 @@ export default function IndividualChatScreen() {
                 },
               ]}
             >
-              <Ionicons name="lock-closed" size={13} color={colors.accent} style={{ marginRight: 6 }} />
               <Text style={[styles.privacyBadgeText, { color: colors.secondary }]}>
                 Your conversations stay on your devices.
               </Text>
@@ -2147,7 +2147,6 @@ export default function IndividualChatScreen() {
                       },
                     ]}
                   >
-                    <Ionicons name="lock-closed" size={13} color={colors.accent} style={{ marginRight: 6 }} />
                     <Text style={[styles.privacyBadgeText, { color: colors.secondary }]}>
                       Your conversations stay on your devices.
                     </Text>

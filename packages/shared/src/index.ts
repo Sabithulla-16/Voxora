@@ -239,7 +239,7 @@ export const ALLOWED_AVATAR_PRESETS = [
 export type AvatarPresetId = (typeof ALLOWED_AVATAR_PRESETS)[number];
 
 export interface AvatarDescriptor {
-  kind: 'initial' | 'preset';
+  kind: 'initial' | 'preset' | 'photo';
   value: string;
 }
 
@@ -250,6 +250,9 @@ export function isValidAvatarDescriptor(avatar: any): avatar is AvatarDescriptor
   }
   if (avatar.kind === 'preset') {
     return ALLOWED_AVATAR_PRESETS.includes(avatar.value as AvatarPresetId);
+  }
+  if (avatar.kind === 'photo') {
+    return typeof avatar.value === 'string' && avatar.value.length > 0 && avatar.value.length <= 256;
   }
   return false;
 }

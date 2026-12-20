@@ -284,7 +284,7 @@ export default function CallingSettingsScreen() {
                 <View style={styles.switchTextCol}>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>Signaling Server</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.secondary }]}>
-                    wss://voxora-backend-cblo.onrender.com
+                    wss://voxora.valtry.dev
                   </Text>
                 </View>
               </View>

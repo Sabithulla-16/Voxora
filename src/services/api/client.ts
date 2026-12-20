@@ -16,8 +16,8 @@ export function getBaseUrl(): string {
     // Default to LAN IP for dev builds on local Wi-Fi
     return 'http://192.168.1.39:3000';
   }
-  // Release builds block cleartext HTTP on Android/iOS; default to HTTPS Render domain
-  return 'https://voxora-backend-cblo.onrender.com';
+  // Release builds block cleartext HTTP on Android/iOS; default to HTTPS VM domain
+  return 'https://voxora.valtry.dev';
 }
 
 interface RequestOptions extends RequestInit {

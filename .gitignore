@@ -58,5 +58,4 @@ google-services.json
 /*.db-*
 
 # excluded local directories
-flutter_app/
 

@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Paths, File, Directory } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as MediaLibrary from 'expo-media-library';
 import { Screen } from '../../src/components';
 import { showDialog, confirm, strongConfirm } from '../../src/components/feedback';
 import { useTheme } from '../../src/theme';
@@ -305,6 +306,24 @@ export default function StorageDataSettingsScreen() {
   );
 
   const handleToggleSaveToGallery = useCallback(async (val: boolean) => {
+    if (val) {
+      try {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) {
+          showDialog({
+            title: 'Permission Required',
+            message: 'Allow photo library access to automatically save downloaded photos and videos to your gallery.',
+          });
+          return;
+        }
+      } catch (err: any) {
+        showDialog({
+          title: 'Permission Error',
+          message: err?.message || 'Could not request gallery permission.',
+        });
+        return;
+      }
+    }
     setMediaSettings((prev) => ({ ...prev, saveToGallery: val }));
     await settingsRepository.updateMediaSettings({ saveToGallery: val });
   }, []);
@@ -607,19 +626,14 @@ export default function StorageDataSettingsScreen() {
           <View
             style={[
               styles.cardGroup,
-              { backgroundColor: colors.surface, borderColor: colors.border, opacity: 0.75 },
+              { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
             <View style={styles.switchRow}>
               <View style={styles.switchRowLeft}>
-                <Ionicons name="images-outline" size={20} color={colors.secondary} style={styles.rowIcon} />
+                <Ionicons name="images-outline" size={20} color={colors.accent} style={styles.rowIcon} />
                 <View style={styles.switchTextCol}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={[styles.rowTitle, { color: colors.text }]}>Save to Gallery</Text>
-                    <View style={[styles.comingSoonBadge, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
-                      <Text style={[styles.comingSoonText, { color: colors.secondary }]}>Coming soon</Text>
-                    </View>
-                  </View>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>Save to Gallery</Text>
                   <Text style={[styles.rowSubtitle, { color: colors.secondary }]}>
                     Automatically save downloaded photos and videos to device photo library.
                   </Text>
@@ -628,7 +642,6 @@ export default function StorageDataSettingsScreen() {
               <Switch
                 value={mediaSettings.saveToGallery}
                 onValueChange={handleToggleSaveToGallery}
-                disabled={true}
                 trackColor={{ false: colors.border, true: colors.accent }}
                 thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
               />

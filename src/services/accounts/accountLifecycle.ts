@@ -89,7 +89,7 @@ export const accountLifecycle = {
           settingsRepository.updateProfile({
             displayName: p.displayName || undefined,
             about: p.about || undefined,
-            avatarKind: p.avatar?.kind,
+            avatarKind: p.avatar?.kind === 'photo' ? 'initial' : p.avatar?.kind,
             avatarValue: p.avatar?.value,
           }).catch(() => {});
         }

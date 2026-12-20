@@ -16,7 +16,7 @@ export interface VoxNumberRow {
   discoverable?: boolean;
   display_name?: string | null;
   about?: string | null;
-  avatar_kind?: 'initial' | 'preset' | null;
+  avatar_kind?: 'initial' | 'preset' | 'photo' | null;
   avatar_value?: string | null;
   profile_updated_at?: Date | null;
 }
@@ -73,7 +73,7 @@ export interface UserProfile {
   displayName: string;
   about: string;
   avatar: {
-    kind: 'initial' | 'preset';
+    kind: 'initial' | 'preset' | 'photo';
     value: string;
   };
   updatedAt: Date;
@@ -84,7 +84,7 @@ export interface RegisterNumberParams {
   passwordHash: string;
   displayName?: string;
   about?: string;
-  avatarKind?: 'initial' | 'preset';
+  avatarKind?: 'initial' | 'preset' | 'photo';
   avatarValue?: string;
 }
 
@@ -152,7 +152,7 @@ export interface IDatabase {
   updatePrivacy(number: string, privacy: { discoverable?: boolean }): Promise<{ discoverable: boolean } | null>;
   getPrivacySettings(number: string): Promise<PrivacySettingsRow | null>;
   updatePrivacySettings(number: string, updates: Partial<Omit<PrivacySettingsRow, 'number'>>): Promise<PrivacySettingsRow | null>;
-  updateProfile(number: string, profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }): Promise<UserProfile | null>;
+  updateProfile(number: string, profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset' | 'photo'; avatarValue?: string }): Promise<UserProfile | null>;
   getProfile(number: string): Promise<UserProfile | null>;
   logout(number: string, refreshToken?: string): Promise<void>;
 
@@ -770,7 +770,7 @@ export class PostgresDatabase implements IDatabase {
 
   async updateProfile(
     number: string,
-    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }
+    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset' | 'photo'; avatarValue?: string }
   ): Promise<UserProfile | null> {
     const res = await this.pool.query(
       `UPDATE vox_numbers 
@@ -1465,7 +1465,7 @@ export class MemoryDatabase implements IDatabase {
 
   async updateProfile(
     number: string,
-    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset'; avatarValue?: string }
+    profile: { displayName: string; about?: string; avatarKind?: 'initial' | 'preset' | 'photo'; avatarValue?: string }
   ): Promise<UserProfile | null> {
     const key = this.findRowKey(number);
     if (!key) return null;

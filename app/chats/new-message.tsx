@@ -393,7 +393,7 @@ export default function NewMessageScreen() {
   }, [router]);
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.container}>
         {/* Top Header: Back Button + Space Grotesk Title + Contact Count Pill */}
         <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }]}>
